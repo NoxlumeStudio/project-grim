@@ -1,4 +1,4 @@
-import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261202-4';
+import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261203-1';
 
 export const STEP = 1 / PHYSICS.hz;
 const HALF = BODY.width / 2;
@@ -7,6 +7,7 @@ export const TRAP_LABELS = {
   spike: '地面のトゲ',
   roof: '頭上のトゲ',
   blade: '回転刃',
+  gear: '巨大歯車',
   low: '低い障害物',
   wall: '段差',
   pulse: '飛び出す槍',
@@ -16,35 +17,86 @@ export const TRAP_LABELS = {
   collapse: '崩れる床',
   press: '石柱プレス',
   pendulum: '振り子罠',
+  hammer: '振り子ハンマー',
+  firebar: '回転火炎棒',
   chomp: '食虫植物',
+  snake: '巨大蛇',
+  hand: '地中からの巨大な手',
+  mimic: 'ミミック',
   flame: '噴き上がる火柱',
+  lavaWave: '溶岩の波',
   arrow: '壁面の矢',
   poisonArrow: '毒矢',
   spear: '飛来する槍',
-  axe: '飛来する斧',
+  axe: '飛来する戦斧',
+  boomerang: '巨大ブーメラン',
   cannonball: '砲弾',
   fireball: '火の玉',
   boulder: '転がる大岩',
   ironBall: '鉄球',
   barrel: '転がる樽',
-  snowball: '転がる雪玉',
-  skull: '転がる骸骨',
+  snowball: '巨大雪玉',
+  skull: '骸骨の頭',
   lavaBall: '溶岩弾',
   rock: '落石',
   icicle: '氷柱',
   arrowRain: '矢の雨',
   statue: '落下する石像',
-  ember: '落下する炎',
+  ember: '溶岩弾の雨',
+  lightning: '落雷',
+  ghostSwarm: '幽霊の群れ',
+  domino: 'ドミノ石柱',
+  explosion: '爆発する樽',
+  barrelBomb: '爆発する樽',
+  switch: '踏みスイッチ',
+  seesaw: 'シーソー床',
+  quicksand: '流砂',
+  conveyor: 'ベルトコンベア',
+  iceSlip: '滑る氷床',
+  wind: '強風',
+  geyser: '間欠泉',
 };
 
 export function trapLabel(trap) {
   if (!trap) return '罠';
   if (trap.label) return trap.label;
-  if (trap.kind === 'pendulum') return trap.style === 'rigging' ? '振り子船具' : '振り子斧';
+  if (trap.kind === 'pendulum') {
+    if (trap.style === 'hammer') return '振り子ハンマー';
+    if (trap.style === 'rigging') return '振り子船具';
+    return '振り子斧';
+  }
   return TRAP_LABELS[trap.style || trap.kind] || '罠';
 }
 
-export function trapState(trap, tick) {
+export function seesawHeightAt(ss, x) {
+  const ratio = (ss.mid - x) / Math.max(1, ss.halfW); // +1 at left end, -1 at right end
+  return ss.level + ratio * ss.tilt * (ss.maxLift ?? 34);
+}
+
+export function geyserState(g, tick) {
+  const period = g.period ?? 220;
+  const phase = g.phase ?? 0;
+  const cycleTick = ((tick + phase) % period + period) % period;
+  const activeDur = g.active ?? 54;
+  const warn = g.warnTicks ?? 38;
+  const isActive = cycleTick < activeDur;
+  const warning = !isActive && cycleTick >= period - warn;
+  let ext = 0;
+  if (isActive) {
+    if (cycleTick < 8) ext = cycleTick / 8;
+    else if (cycleTick > activeDur - 8) ext = Math.max(0, (activeDur - cycleTick) / 8);
+    else ext = 1;
+  }
+  return {
+    active: isActive,
+    warning,
+    progress: warning ? (cycleTick - (period - warn)) / warn : 0,
+    ext,
+    h: (g.maxH ?? 128) * ext,
+  };
+}
+
+export function trapState(trap, tick, run = null) {
   const period = trap.period ?? 240;
   const phase = trap.phase ?? 0;
   const cycleTick = ((tick + phase) % period + period) % period;
@@ -85,13 +137,13 @@ export function trapState(trap, tick) {
       const angle = Math.sin(((tick + phase) / period) * Math.PI * 2) * (trap.maxAngle ?? 0.92);
       const cx = trap.pivotX + Math.sin(angle) * trap.length;
       const cy = trap.pivotY - Math.cos(angle) * trap.length;
-      const hw = (trap.headW ?? 30) / 2;
+      const hw = (trap.headW ?? 32) / 2;
       const hh = (trap.headH ?? 24) / 2;
       const halfCycle = Math.floor((tick + phase) / Math.max(1, period / 2));
       const box = {
         ...trap,
         x: cx - hw,
-        width: trap.headW ?? 30,
+        width: trap.headW ?? 32,
         y: cy - hh,
         top: cy + hh,
         cx,
@@ -102,24 +154,94 @@ export function trapState(trap, tick) {
       return { active: box, warning: false, progress: 0, angle, cx, cy };
     }
 
-    case 'chomp': {
-      const activeDur = trap.active ?? 54;
-      const warn = trap.warnTicks ?? 38;
-      const isActive = cycleTick < activeDur;
-      const warning = !isActive && cycleTick >= period - warn;
-      let ext = 0;
-      if (isActive) {
-        if (cycleTick < 8) ext = cycleTick / 8;
-        else if (cycleTick > activeDur - 8) ext = Math.max(0, (activeDur - cycleTick) / 8);
-        else ext = 1;
+    case 'firebar': {
+      const theta = (trap.startAngle ?? 0) + ((tick + phase) / period) * Math.PI * 2 * (trap.dir ?? 1);
+      const orbs = [];
+      const count = trap.orbs ?? 4;
+      const orbR = trap.orbR ?? 8;
+      const stepLen = (trap.armLen ?? 76) / count;
+      for (let i = 1; i <= count; i++) {
+        const dist = i * stepLen;
+        const cx = trap.pivotX + Math.cos(theta) * dist;
+        const cy = trap.pivotY + Math.sin(theta) * dist;
+        orbs.push({ cx, cy, r: orbR, x: cx - orbR, width: orbR * 2, y: cy - orbR, top: cy + orbR });
       }
-      const closedH = trap.closedH ?? 12;
-      const openH = trap.openH ?? 54;
+      const halfCycle = Math.floor((tick + phase) / Math.max(1, period / 2));
+      return {
+        active: { ...trap, orbs, theta, cycleIndex: halfCycle },
+        warning: false,
+        progress: 0,
+        theta,
+        orbs,
+      };
+    }
+
+    case 'gear': {
+      const movePeriod = trap.movePeriod ?? trap.period ?? 180;
+      const movePhase = trap.movePhase ?? trap.phase ?? 0;
+      const theta = ((tick + movePhase) / movePeriod) * Math.PI * 2;
+      const dx = (trap.moveX ?? 0) * Math.sin(theta);
+      const dy = (trap.moveY ?? 0) * (0.5 - 0.5 * Math.cos(theta));
+      const moved = {
+        ...trap,
+        x: trap.x + dx,
+        y: trap.y + dy,
+        top: trap.top + dy,
+        spin: (tick * (trap.spinSpeed ?? 0.09)) * (trap.dir ?? 1),
+        cycleIndex: Math.floor((tick + movePhase) / Math.max(1, movePeriod / 2)),
+      };
+      return { active: moved, warning: false, progress: 0, moved };
+    }
+
+    case 'chomp':
+    case 'snake':
+    case 'hand':
+    case 'mimic': {
+      let isActive = false;
+      let warning = false;
+      let progress = 0;
+      let ext = 0;
+      let cIdx = cycleIndex;
+
+      if (trap.kind === 'mimic' && trap.triggerX !== undefined) {
+        const mState = run?.mimics?.get(trap.id);
+        if (mState?.armed) {
+          const dt = tick - mState.armedTick;
+          const warn = trap.warnTicks ?? 24;
+          const dur = trap.active ?? 54;
+          if (dt < warn) {
+            warning = true;
+            progress = dt / warn;
+          } else if (dt < warn + dur) {
+            isActive = true;
+            const adt = dt - warn;
+            if (adt < 6) ext = adt / 6;
+            else if (adt > dur - 8) ext = Math.max(0, (dur - adt) / 8);
+            else ext = 1;
+            cIdx = 1;
+          }
+        }
+      } else {
+        const activeDur = trap.active ?? 54;
+        const warn = trap.warnTicks ?? 38;
+        isActive = cycleTick < activeDur;
+        warning = !isActive && cycleTick >= period - warn;
+        progress = warning ? (cycleTick - (period - warn)) / warn : 0;
+        if (isActive) {
+          if (cycleTick < 8) ext = cycleTick / 8;
+          else if (cycleTick > activeDur - 8) ext = Math.max(0, (activeDur - cycleTick) / 8);
+          else ext = 1;
+        }
+      }
+
+      const closedH = trap.closedH ?? (trap.kind === 'mimic' ? 22 : trap.kind === 'hand' ? 4 : 10);
+      const openH = trap.openH ?? (trap.kind === 'snake' ? 66 : trap.kind === 'hand' ? 62 : trap.kind === 'mimic' ? 44 : 54);
       const h = closedH + (openH - closedH) * ext;
+      const baseY = trap.baseY ?? trap.y ?? 0;
       const box = isActive
-        ? { ...trap, y: trap.baseY ?? trap.y ?? 0, top: (trap.baseY ?? trap.y ?? 0) + h, ext, cycleIndex }
+        ? { ...trap, y: baseY, top: baseY + h, ext, cycleIndex: cIdx }
         : null;
-      return { active: box, warning, progress: warning ? (cycleTick - (period - warn)) / warn : 0, ext, h };
+      return { active: box, warning, progress, ext, h };
     }
 
     case 'flame': {
@@ -175,18 +297,49 @@ export function trapState(trap, tick) {
   }
 }
 
-export function trapAt(trap, tick) {
-  return trapState(trap, tick).active;
+export function trapAt(trap, tick, run = null) {
+  return trapState(trap, tick, run).active;
 }
 
-export function spawnerTelegraph(spawner, tick) {
+export function spawnerTelegraph(spawner, tick, run = null) {
   const warn = spawner.telegraphTicks ?? 48;
-  for (const ft of spawner.fireTicks) {
+  const rt = run?.spawnerState?.get(spawner.id);
+  const fireTicks = rt ? rt.fireTicks : spawner.fireTicks ?? [];
+  for (const ft of fireTicks) {
     if (tick >= ft - warn && tick < ft) {
       return { active: true, progress: (tick - (ft - warn)) / warn, fireTick: ft };
     }
   }
   return null;
+}
+
+export function dominoBox(dom, tick) {
+  if (dom.state !== 'falling') return null;
+  const t = Math.min(1, Math.max(0, (tick - dom.fallTick) / Math.max(1, dom.fallTicks)));
+  // Smooth ease-in fall angle: 0 (upright) -> PI/2 (flat)
+  const angle = (t * t) * (Math.PI / 2);
+  // Active lethal sweep during middle-to-impact phase (t >= 0.28)
+  if (t < 0.28) return { angle, active: null, t };
+  const dir = dom.dir ?? -1;
+  const reach = Math.sin(angle) * dom.height;
+  const tipH = Math.max(18, Math.cos(angle) * dom.height + dom.width * 0.5);
+  const pivotX = dom.x + dom.width / 2;
+  const x0 = dir < 0 ? pivotX - reach : pivotX;
+  const x1 = dir < 0 ? pivotX : pivotX + reach;
+  return {
+    angle,
+    t,
+    active: {
+      id: dom.id,
+      kind: 'domino',
+      style: 'domino',
+      label: 'ドミノ石柱',
+      x: Math.min(x0, x1) - 4,
+      width: Math.max(dom.width, Math.abs(x1 - x0) + 8),
+      y: dom.level,
+      top: dom.level + tipH,
+    },
+  };
 }
 
 function createActor(info, x, uid, isHero = false) {
@@ -210,6 +363,9 @@ function createActor(info, x, uid, isHero = false) {
     recoveryStartTick: -100,
     ghostUntilTick: -100,
     lastSpringTick: -100,
+    lastGeyserTick: -100,
+    lastSeesawLaunchTick: -100,
+    zoneEffect: null,
     hitKeys: new Set(),
     passedKeys: new Set(),
     passedTraps: [],
@@ -233,6 +389,43 @@ export function start(stage) {
     triggerTick: -1,
     collapseTick: -1,
   }));
+  const switches = (stage.switches ?? []).map(s => ({
+    ...s,
+    pressed: false,
+    pressedTick: -1,
+  }));
+  const dominoes = (stage.dominoes ?? []).map(d => ({
+    ...d,
+    state: 'standing',
+    fallTick: -1,
+    angle: 0,
+  }));
+  const barrels = (stage.barrels ?? []).map(b => ({
+    ...b,
+    state: 'intact',
+    fuseTick: -1,
+    explodeTick: -1,
+  }));
+  const seesaws = (stage.seesaws ?? []).map(s => ({
+    ...s,
+    tilt: s.initTilt ?? 0,
+    angVel: 0,
+  }));
+  const spawnerState = new Map();
+  for (const sp of stage.spawners ?? []) {
+    spawnerState.set(sp.id, {
+      armed: sp.triggerX === undefined && !sp.waitSwitch,
+      armedTick: -1,
+      fireTicks: sp.fireTicks ? [...sp.fireTicks] : [],
+      firedCount: 0,
+    });
+  }
+  const mimics = new Map();
+  for (const t of stage.hazards) {
+    if (t.kind === 'mimic' && t.triggerX !== undefined) {
+      mimics.set(t.id, { armed: false, armedTick: -1 });
+    }
+  }
   const totalHp = dead.reduce((sum, a) => sum + a.maxHp, 0);
   return {
     stage,
@@ -240,8 +433,15 @@ export function start(stage) {
     actors,
     dead,
     collapsibles,
+    switches,
+    dominoes,
+    barrels,
+    seesaws,
+    spawnerState,
+    mimics,
     projectiles: [],
     springFlash: new Map(),
+    brokenTargets: new Set(),
     tick: 0,
     remaining: dead.length,
     remainingHp: totalHp,
@@ -253,6 +453,7 @@ export function start(stage) {
     log: {
       hits: [],
       jumps: 0,
+      chains: [],
     },
   };
 }
@@ -266,6 +467,18 @@ export function groundAt(stage, x, run = null) {
   } else if (stage.collapsibles?.length) {
     const col = stage.collapsibles.find(c => x >= c.x && x < c.end);
     if (col) return col;
+  }
+  const seesaws = run?.seesaws ?? stage.seesaws ?? [];
+  if (seesaws.length) {
+    const ss = seesaws.find(s => x >= s.x && x < s.end);
+    if (ss) {
+      return {
+        ...ss,
+        level: seesawHeightAt(ss, x),
+        isSeesaw: true,
+        seesawRef: ss,
+      };
+    }
   }
   return undefined;
 }
@@ -293,6 +506,10 @@ function intersects2D(body, before, after) {
   const enter = Math.max(0, xWin[0], yWin[0]);
   const exit = Math.min(1, xWin[1], yWin[1]);
   return enter < exit;
+}
+
+function boxOverlap(a, b) {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.top && a.top > b.y;
 }
 
 function recordHit(run, body, cause, hazard, defeated) {
@@ -357,13 +574,119 @@ function recordPassedTrap(run, body, key, kind, label) {
   if (body.passedTraps.length > 5) body.passedTraps.shift();
 }
 
+function triggerDomino(run, dominoId, source = 'chain') {
+  const dom = run.dominoes.find(d => d.id === dominoId);
+  if (!dom || dom.state !== 'standing') return false;
+  dom.state = 'falling';
+  dom.fallTick = run.tick;
+  run.events.push({ type: 'domino', domino: dom, source });
+  if (source !== 'domino') {
+    run.log.chains.push({ tick: run.tick, type: `${source}->domino`, id: dominoId });
+  }
+  return true;
+}
+
+function detonateBarrel(run, barrel, delayTicks = 0, source = 'touch') {
+  if (!barrel || barrel.state === 'exploded') return false;
+  if (delayTicks > 0) {
+    if (barrel.state === 'fuse') return false;
+    barrel.state = 'fuse';
+    barrel.fuseTick = run.tick + delayTicks;
+    run.log.chains.push({ tick: run.tick, type: `${source}->fuse`, id: barrel.id });
+    return true;
+  }
+  barrel.state = 'exploded';
+  barrel.explodeTick = run.tick;
+  run.events.push({ type: 'explosion', barrel, source });
+  run.log.chains.push({ tick: run.tick, type: `${source}->explosion`, id: barrel.id });
+
+  // Chain-detonate nearby explosive barrels!
+  const cx = barrel.x + barrel.width / 2;
+  const cy = barrel.y + barrel.height / 2;
+  const cr = barrel.chainRadius ?? 138;
+  for (const other of run.barrels) {
+    if (other === barrel || other.state !== 'intact') continue;
+    const ox = other.x + other.width / 2;
+    const oy = other.y + other.height / 2;
+    if (Math.hypot(ox - cx, oy - cy) <= cr) {
+      detonateBarrel(run, other, other.chainDelayTicks ?? 11, 'chainBarrel');
+    }
+  }
+  // Chain-topple nearby dominoes if inside blast
+  for (const dom of run.dominoes) {
+    if (dom.state !== 'standing') continue;
+    const dx = dom.x + dom.width / 2;
+    if (Math.abs(dx - cx) <= cr * 0.9) {
+      triggerDomino(run, dom.id, 'explosion');
+    }
+  }
+  return true;
+}
+
+function armSpawnerNow(run, sp, delayTicks = null) {
+  const rt = run.spawnerState.get(sp.id);
+  if (!rt || rt.armed) return false;
+  rt.armed = true;
+  rt.armedTick = run.tick;
+  const wait = delayTicks ?? (sp.telegraphTicks ?? 36);
+  const offsets = sp.fireOffsets ?? [0];
+  rt.fireTicks = offsets.map(off => run.tick + wait + off);
+  return true;
+}
+
+function activateSwitch(run, sw, actorOrSource) {
+  if (sw.pressed) return false;
+  sw.pressed = true;
+  sw.pressedTick = run.tick;
+  run.events.push({ type: 'switch', sw, actor: actorOrSource });
+
+  const targets = Array.isArray(sw.targets) ? sw.targets : sw.target ? [sw.target] : [];
+  for (const tgt of targets) {
+    if (tgt.kind === 'domino') {
+      triggerDomino(run, tgt.id, 'switch');
+    } else if (tgt.kind === 'barrel') {
+      const b = run.barrels.find(x => x.id === tgt.id);
+      if (b) detonateBarrel(run, b, tgt.delayTicks ?? 4, 'switch');
+    } else if (tgt.kind === 'spawner') {
+      const sp = (run.stage.spawners ?? []).find(x => x.id === tgt.id);
+      if (sp) {
+        armSpawnerNow(run, sp, tgt.delayTicks ?? sp.telegraphTicks ?? 18);
+        run.log.chains.push({ tick: run.tick, type: 'switch->spawner', id: sp.id });
+      }
+    } else if (tgt.kind === 'collapse') {
+      const col = run.collapsibles.find(c => c.id === tgt.id);
+      if (col && col.state === 'intact') {
+        col.state = 'cracking';
+        col.triggerTick = run.tick;
+        col.collapseTick = run.tick + (tgt.delayTicks ?? 14);
+        run.events.push({ type: 'crack', hazard: col });
+        run.log.chains.push({ tick: run.tick, type: 'switch->collapse', id: col.id });
+      }
+    }
+  }
+  return true;
+}
+
 function stepSpawnersAndProjectiles(run) {
   const { stage, tick, hero } = run;
   const spawners = stage.spawners ?? [];
 
   for (const sp of spawners) {
-    for (let i = 0; i < sp.fireTicks.length; i++) {
-      if (sp.fireTicks[i] === tick) {
+    const rt = run.spawnerState.get(sp.id);
+    if (!rt) continue;
+    if (!rt.armed && !sp.waitSwitch && sp.triggerX !== undefined && hero.x >= sp.triggerX) {
+      armSpawnerNow(run, sp, sp.telegraphTicks ?? 44);
+    }
+    if (!rt.armed) continue;
+
+    for (let i = 0; i < rt.fireTicks.length; i++) {
+      if (rt.fireTicks[i] === tick) {
+        const stepX = (sp.offsetStepX ?? 0) * i;
+        const stepY = (sp.offsetStepY ?? 0) * i;
+        const originX = sp.relativeToHero !== undefined
+          ? hero.x + sp.relativeToHero + stepX
+          : sp.originX + stepX;
+        const startY = sp.y + stepY;
         const proj = {
           uid: `${sp.id}:${i}`,
           spawnerId: sp.id,
@@ -371,28 +694,36 @@ function stepSpawnersAndProjectiles(run) {
           style: sp.style,
           kind: sp.style,
           label: sp.label || TRAP_LABELS[sp.style] || '飛来物',
-          x: sp.originX,
-          prevX: sp.originX,
-          y: sp.y,
-          prevY: sp.y,
+          x: originX,
+          prevX: originX,
+          y: startY,
+          prevY: startY,
+          baseY: startY,
           width: sp.width,
           height: sp.height,
-          top: sp.y + sp.height,
+          top: startY + sp.height,
           vx: sp.vx ?? 0,
           vy: sp.vy ?? 0,
+          accelX: sp.accelX ?? 0,
+          returnYDelta: sp.returnYDelta ?? 0,
+          reversed: false,
+          waveAmp: sp.waveAmp ?? 24,
+          waveFreq: sp.waveFreq ?? 0.08,
+          wavePhase: (sp.wavePhase ?? 0) + i * 0.9,
           gravity: sp.gravity ?? 0,
           restitution: sp.restitution ?? 0,
           maxBounces: sp.maxBounces ?? 0,
           bounces: 0,
           pierce: sp.pierce ?? false,
+          growOnHit: sp.growOnHit ?? (sp.style === 'snowball'),
           age: 0,
-          ttlTicks: sp.ttlTicks ?? 360,
+          ttlTicks: sp.ttlTicks ?? 420,
           angle: 0,
           active: true,
           shatterNext: false,
         };
         run.projectiles.push(proj);
-        run.events.push({ type: 'spawn', projectile: proj });
+        run.events.push({ type: 'spawn', projectile: proj, spawner: sp });
       }
     }
   }
@@ -408,9 +739,23 @@ function stepSpawnersAndProjectiles(run) {
     p.prevY = p.y;
     p.prevTop = p.y + p.height;
 
-    p.x += p.vx * STEP;
-
-    if (p.motion === 'roller') {
+    if (p.motion === 'boomerang') {
+      const prevVx = p.vx;
+      p.vx += (p.accelX || 360) * STEP;
+      p.x += p.vx * STEP;
+      if (!p.reversed && prevVx < 0 && p.vx >= 0) {
+        p.reversed = true;
+      }
+      if (p.reversed && p.returnYDelta) {
+        const targetY = p.baseY + p.returnYDelta;
+        p.y += (targetY - p.y) * 0.08;
+      }
+      p.angle -= 0.34;
+    } else if (p.motion === 'sine') {
+      p.x += p.vx * STEP;
+      p.y = p.baseY + Math.sin(p.age * p.waveFreq + p.wavePhase) * p.waveAmp;
+    } else if (p.motion === 'roller') {
+      p.x += p.vx * STEP;
       const cx = p.x + p.width / 2;
       const ground = groundAt(stage, cx, run);
       if (ground && p.y <= ground.level + 4 && p.prevY >= ground.level - 4 && p.vy <= 0) {
@@ -428,6 +773,7 @@ function stepSpawnersAndProjectiles(run) {
       p.angle += (p.vx * STEP) / Math.max(8, p.height / 2);
       if (p.y < PHYSICS.fallLimit - 60) p.active = false;
     } else if (p.motion === 'bounce') {
+      p.x += p.vx * STEP;
       p.vy -= p.gravity * STEP;
       p.y += p.vy * STEP;
       p.angle += (p.vx * STEP) / Math.max(8, p.height / 2);
@@ -446,6 +792,7 @@ function stepSpawnersAndProjectiles(run) {
       }
       if (p.y < PHYSICS.fallLimit - 60) p.active = false;
     } else if (p.motion === 'drop') {
+      p.x += p.vx * STEP;
       p.vy -= p.gravity * STEP;
       p.y += p.vy * STEP;
       const cx = p.x + p.width / 2;
@@ -458,18 +805,144 @@ function stepSpawnersAndProjectiles(run) {
       }
     } else {
       // horizontal
+      p.x += p.vx * STEP;
       p.y += p.vy * STEP;
     }
 
     p.top = p.y + p.height;
     p.age++;
-    if (p.age >= p.ttlTicks || p.x + p.width < hero.x - 620) {
+
+    // Projectile -> World Chain Reactions!
+    const pBox = { x: p.x, width: p.width, y: p.y, top: p.top };
+
+    // 1) Projectile hits intact explosive barrel -> DETONATE!
+    for (const b of run.barrels) {
+      if (b.state !== 'intact') continue;
+      const bBox = { x: b.x - 4, width: b.width + 8, y: b.y - 4, top: b.y + b.height + 4 };
+      if (boxOverlap(pBox, bBox)) {
+        detonateBarrel(run, b, 0, p.style);
+        if (!p.pierce && p.motion !== 'roller') {
+          p.active = false;
+          run.events.push({ type: 'shatter', projectile: p });
+          break;
+        }
+      }
+    }
+    if (!p.active) continue;
+
+    // 2) Rolling boulder / snowball / barrel hits standing domino -> TOPPLE CHAIN!
+    if (p.motion === 'roller' || p.motion === 'bounce') {
+      for (const dom of run.dominoes) {
+        if (dom.state !== 'standing') continue;
+        const dBox = { x: dom.x - 2, width: dom.width + 4, y: dom.level, top: dom.level + dom.height };
+        if (boxOverlap(pBox, dBox)) {
+          triggerDomino(run, dom.id, p.style);
+        }
+      }
+    }
+
+    // 3) Roller triggers floor switch if configured
+    if (p.motion === 'roller') {
+      for (const sw of run.switches) {
+        if (sw.pressed || !sw.byRoller) continue;
+        if (p.x + p.width >= sw.x && p.x <= sw.x + sw.width && Math.abs(p.y - sw.level) <= 8) {
+          activateSwitch(run, sw, p);
+        }
+      }
+    }
+
+    if (p.age >= p.ttlTicks || p.x + p.width < hero.x - 660 || p.x > hero.x + 1400) {
       p.active = false;
     }
   }
 
-  if (run.projectiles.length > 48) {
+  if (run.projectiles.length > 64) {
     run.projectiles = run.projectiles.filter(p => p.active);
+  }
+}
+
+function stepWorldMechanisms(run) {
+  const { stage, tick, hero } = run;
+
+  // 1. Update collapsing floors
+  for (const col of run.collapsibles) {
+    if (col.state === 'cracking' && tick >= col.collapseTick) {
+      col.state = 'collapsed';
+      run.events.push({ type: 'collapse', hazard: col });
+    }
+  }
+
+  // 2. Update armed mimics (proximity trigger)
+  for (const t of stage.hazards) {
+    if (t.kind === 'mimic' && t.triggerX !== undefined) {
+      const ms = run.mimics.get(t.id);
+      if (ms && !ms.armed && hero.x >= t.triggerX) {
+        ms.armed = true;
+        ms.armedTick = tick;
+      }
+    }
+    // Hammer pendulum smashing linked breakable floor!
+    if (t.kind === 'pendulum' && t.breakTarget && !run.brokenTargets.has(t.id) && hero.x >= t.pivotX - 18) {
+      const st = trapState(t, tick, run);
+      if (Math.abs(st.angle) < 0.22 && st.cy <= (t.breakY ?? 56)) {
+        const col = run.collapsibles.find(c => c.id === t.breakTarget);
+        if (col && col.state !== 'collapsed') {
+          col.state = 'cracking';
+          col.triggerTick = tick;
+          col.collapseTick = tick + (t.breakDelayTicks ?? 10);
+          run.brokenTargets.add(t.id);
+          run.events.push({ type: 'crack', hazard: col });
+          run.log.chains.push({ tick, type: 'hammer->collapse', id: col.id });
+        }
+      }
+    }
+  }
+
+  // 3. Update domino chain cascades
+  for (const dom of run.dominoes) {
+    if (dom.state !== 'falling') continue;
+    const elapsed = tick - dom.fallTick;
+    if (dom.nextId && elapsed === dom.chainDelayTicks) {
+      triggerDomino(run, dom.nextId, 'domino');
+    }
+    const db = dominoBox(dom, tick);
+    if (db) dom.angle = db.angle;
+    // Domino hitting intact explosive barrel!
+    if (db?.active) {
+      for (const b of run.barrels) {
+        if (b.state !== 'intact') continue;
+        if (boxOverlap(db.active, { x: b.x, width: b.width, y: b.y, top: b.y + b.height })) {
+          detonateBarrel(run, b, 0, 'domino');
+        }
+      }
+    }
+    if (elapsed >= dom.fallTicks) {
+      dom.state = 'fallen';
+      dom.angle = Math.PI / 2;
+    }
+  }
+
+  // 4. Update explosive barrel fuses
+  for (const b of run.barrels) {
+    if (b.state === 'fuse' && tick >= b.fuseTick) {
+      detonateBarrel(run, b, 0, 'chainBarrel');
+    }
+  }
+
+  // 5. Update seesaw tilts based on grounded actors
+  for (const ss of run.seesaws) {
+    let torque = 0;
+    for (const body of run.actors) {
+      if (!body.alive || !body.grounded) continue;
+      if (body.x >= ss.x && body.x <= ss.end) {
+        const lever = (body.x - ss.mid) / Math.max(1, ss.halfW); // -1 left, +1 right
+        torque += lever * (body.isHero ? (ss.heroWeight ?? 1.45) : 0.75);
+      }
+    }
+    // Positive tilt => right side goes down, left side goes UP
+    ss.angVel += (torque * (ss.torqueGain ?? 14.0) - ss.tilt * (ss.springK ?? 3.2)) * STEP;
+    ss.angVel *= 0.972;
+    ss.tilt = Math.max(-1, Math.min(1, ss.tilt + ss.angVel * STEP));
   }
 }
 
@@ -480,31 +953,28 @@ export function advance(run, pressed = false) {
 
   if (pressed) run.log.jumps++;
 
-  // 1. Update collapsing floors
-  for (const col of run.collapsibles) {
-    if (col.state === 'cracking' && tick >= col.collapseTick) {
-      col.state = 'collapsed';
-      run.events.push({ type: 'collapse', hazard: col });
-    }
-  }
+  // 1. Update interactive world mechanisms
+  stepWorldMechanisms(run);
 
   // 2. Update dynamic spawners & projectiles
   stepSpawnersAndProjectiles(run);
 
   // 3. Pre-sample nearby static/periodic hazards
-  const maxGap = stage.actors.length ? Math.max(...stage.actors.map(a => a.gap)) : 0;
-  const minX = hero.x - maxGap - 180;
-  const maxX = hero.x + 180 + stage.speed * STEP;
+  const maxTrackSpan = Math.max(460, stage.lane + 120);
+  const minX = hero.x - maxTrackSpan;
+  const maxX = hero.x + 220 + stage.speed * STEP;
   const trapSamples = [];
   for (const t of stage.hazards) {
-    const reachX = t.kind === 'pendulum'
-      ? [t.pivotX - t.length - 40, t.pivotX + t.length + 40]
-      : [t.x - (t.moveX ?? 0) - 20, t.x + t.width + (t.moveX ?? 0) + 20];
+    const reachX = (t.kind === 'pendulum' || t.kind === 'firebar')
+      ? [t.pivotX - (t.length ?? t.armLen ?? 120) - 48, t.pivotX + (t.length ?? t.armLen ?? 120) + 48]
+      : [t.x - (t.moveX ?? 0) - 24, t.x + t.width + (t.moveX ?? 0) + 24];
     if (reachX[0] > maxX || reachX[1] < minX) continue;
-    trapSamples.push([t, trapAt(t, tick), trapAt(t, tick + 1)]);
+    trapSamples.push([t, trapAt(t, tick, run), trapAt(t, tick + 1, run)]);
   }
 
   const springs = stage.springs ?? [];
+  const zones = stage.zones ?? [];
+  const geysers = stage.geysers ?? [];
 
   // 4. Advance actors (Grim first, then front-to-back dead)
   for (const body of actors) {
@@ -512,10 +982,13 @@ export function advance(run, pressed = false) {
     const wasGrounded = body.grounded;
     body.prevX = body.x;
     body.prevY = body.y;
+    body.zoneEffect = null;
 
     // Ghostly recovery from pit for surviving multi-HP dead
     if (body.recovering) {
-      body.x = SPAWN + stage.speed * (tick + 1) * STEP - (body.gap ?? 0);
+      const targetX = hero.x - (body.gap ?? 60);
+      body.x += (targetX - body.x) * 0.25 + stage.speed * STEP * 0.75;
+      body.x = Math.min(hero.x - 28, Math.max(hero.x - (stage.lane - 34), body.x));
       const ground = groundAt(stage, body.x, run);
       const targetY = ground ? ground.level : 0;
       body.y += (targetY + 14 - body.y) * 0.18;
@@ -540,14 +1013,40 @@ export function advance(run, pressed = false) {
       run.events.push({ type: 'jump', actor: body });
     }
 
-    body.x = SPAWN + stage.speed * (tick + 1) * STEP - (body.gap ?? 0);
+    // Horizontal speed modifiers from zones (quicksand / conveyor / iceSlip / wind)
+    let bonusVx = 0;
+    for (const z of zones) {
+      if (body.x >= z.x && body.x <= z.end) {
+        if (z.kind === 'wind') {
+          if (!body.grounded && body.y >= (z.yMin ?? 4) && body.y <= (z.yMax ?? 220)) {
+            bonusVx += z.windVx ?? -115;
+            body.zoneEffect = 'wind';
+          }
+        } else if (body.grounded && Math.abs(body.y - (z.level ?? 0)) <= 6) {
+          bonusVx += z.speedDelta ?? 0;
+          body.zoneEffect = z.kind;
+        }
+      }
+    }
+
+    body.x += (stage.speed + bonusVx) * STEP;
+
+    // Keep dead enemies inside readable formation bounds behind Grim
+    if (!body.isHero) {
+      const minAllowedX = hero.x - (stage.lane - 34);
+      const maxAllowedX = hero.x - 28;
+      if (body.x < minAllowedX) body.x = minAllowedX;
+      if (body.x > maxAllowedX) body.x = maxAllowedX;
+    }
+
     const ground = groundAt(stage, body.x, run);
     const nextY = body.y + (body.vy - PHYSICS.gravity * STEP / 2) * STEP;
     body.vy -= PHYSICS.gravity * STEP;
     body.grounded = false;
     body.y = nextY;
 
-    if (ground && body.vy <= 0 && nextY <= ground.level && body.prevY >= ground.level - 2) {
+    const snapTol = ground?.isSeesaw ? 14 : 2;
+    if (ground && body.vy <= 0 && nextY <= ground.level + (ground.isSeesaw && wasGrounded ? 10 : 0) && body.prevY >= ground.level - snapTol) {
       body.y = ground.level;
       body.fallPit = undefined;
       body.vy = 0;
@@ -556,12 +1055,34 @@ export function advance(run, pressed = false) {
         body.landed = tick;
         run.events.push({ type: 'land', actor: body });
       }
-      // Trigger collapsing floor if stepped on
-      if (ground.state === 'intact') {
+      // Trigger collapsing floor if stepped on (unless hammerOnly)
+      if (ground.state === 'intact' && !ground.hammerOnly) {
         ground.state = 'cracking';
         ground.triggerTick = tick;
         ground.collapseTick = tick + ground.delayTicks;
         run.events.push({ type: 'crack', hazard: ground, actor: body });
+      }
+      // Seesaw catapult launch if an enemy runs onto an already-raised seesaw ramp!
+      if (ground.isSeesaw && !body.isHero && tick - body.lastSeesawLaunchTick > 36) {
+        const ss = ground.seesawRef;
+        if (ss.tilt > 0.22 && body.x >= ss.x + 10 && body.x <= ss.mid + 16) {
+          body.grounded = false;
+          body.vy = ss.launchVy ?? 415;
+          body.lastSeesawLaunchTick = tick;
+          run.events.push({ type: 'spring', actor: body, spring: ss });
+          run.log.chains.push({ tick, type: 'seesaw->launch', id: ss.id });
+        }
+      }
+    }
+
+    // Check floor pressure switches when grounded
+    if (body.grounded && run.switches.length) {
+      for (const sw of run.switches) {
+        if (sw.pressed) continue;
+        if (sw.heroOnly && !body.isHero) continue;
+        if (body.x >= sw.x - 4 && body.x <= sw.x + sw.width + 4 && Math.abs(body.y - (sw.level ?? 0)) <= 6) {
+          activateSwitch(run, sw, body);
+        }
       }
     }
 
@@ -571,7 +1092,7 @@ export function advance(run, pressed = false) {
         if (
           body.x >= sp.x - 4 &&
           body.x <= sp.x + sp.width + 4 &&
-          Math.abs(body.y - (sp.level ?? 0)) <= 4 &&
+          Math.abs(body.y - (sp.level ?? 0)) <= 6 &&
           body.lastSpringTick !== tick
         ) {
           body.grounded = false;
@@ -584,16 +1105,53 @@ export function advance(run, pressed = false) {
       }
     }
 
+    // Check active geysers (updraft launch!)
+    if (geysers.length && tick - body.lastGeyserTick > 22) {
+      for (const g of geysers) {
+        const gs = geyserState(g, tick);
+        if (!gs.active || gs.h < 20) continue;
+        if (body.x >= g.x - 6 && body.x <= g.x + g.width + 6 && body.y >= (g.level ?? 0) - 4 && body.y <= (g.level ?? 0) + gs.h) {
+          body.grounded = false;
+          body.vy = Math.max(body.vy, g.impulse ?? 465);
+          body.lastGeyserTick = tick;
+          run.events.push({ type: 'geyser', actor: body, geyser: g });
+          break;
+        }
+      }
+    }
+
     // Track pit entry
     if (!ground && !body.fallPit) {
       body.fallPit = stage.pits.find(pit => body.x >= pit.x && body.x < pit.end)
         ?? run.collapsibles.find(c => c.state === 'collapsed' && body.x >= c.x && body.x < c.end);
     }
 
-    // Check static & periodic hazards
+    // Check static, periodic, rotating & creature hazards
     let heroDead = false;
     for (const [raw, before, after] of trapSamples) {
       if (!after) continue;
+      if (raw.kind === 'firebar') {
+        let hitOrb = null;
+        for (let oi = 0; oi < after.orbs.length; oi++) {
+          const orbA = after.orbs[oi];
+          const orbB = before?.orbs?.[oi] ?? orbA;
+          if (intersects2D(body, orbB, orbA)) {
+            hitOrb = orbA;
+            break;
+          }
+        }
+        if (hitOrb) {
+          const key = `${raw.id}:${after.cycleIndex ?? 0}`;
+          const hit = damageActor(run, body, 'firebar', { ...after, ...hitOrb }, key);
+          if (hit && body.isHero) {
+            heroDead = true;
+            break;
+          }
+          if (!body.alive) break;
+        }
+        continue;
+      }
+
       if (intersects2D(body, before ?? after, after)) {
         const key = `${raw.id}:${after.cycleIndex ?? 0}`;
         const hit = damageActor(run, body, after.kind, after, key);
@@ -618,6 +1176,58 @@ export function advance(run, pressed = false) {
     if (heroDead) break;
     if (!body.alive) continue;
 
+    // Check falling domino pillars
+    for (const dom of run.dominoes) {
+      if (dom.state !== 'falling') continue;
+      const db = dominoBox(dom, tick);
+      if (!db?.active) continue;
+      if (intersects2D(body, db.active, db.active)) {
+        const hit = damageActor(run, body, 'domino', db.active, `dom:${dom.id}`);
+        if (hit && body.isHero) {
+          heroDead = true;
+          break;
+        }
+        if (!body.alive) break;
+      }
+    }
+    if (heroDead) break;
+    if (!body.alive) continue;
+
+    // Check explosive barrels (contact detonation + active explosion blast)
+    for (const b of run.barrels) {
+      if (b.state === 'intact' && b.touchDetonate) {
+        const bBox = { x: b.x, width: b.width, y: b.y, top: b.y + b.height };
+        if (intersects2D(body, bBox, bBox)) {
+          detonateBarrel(run, b, 0, body.isHero ? 'heroTouch' : 'deadTouch');
+        }
+      }
+      if (b.state === 'exploded' && tick >= b.explodeTick && tick < b.explodeTick + (b.blastTicks ?? 14)) {
+        const r = b.blastRadius ?? 78;
+        const cx = b.x + b.width / 2;
+        const cy = b.y + b.height / 2;
+        const blastBox = {
+          id: b.id,
+          kind: 'explosion',
+          style: 'explosion',
+          label: '爆発する樽',
+          x: cx - r,
+          width: r * 2,
+          y: Math.max(-10, cy - r),
+          top: cy + r,
+        };
+        if (intersects2D(body, blastBox, blastBox)) {
+          const hit = damageActor(run, body, 'explosion', blastBox, `exp:${b.id}`);
+          if (hit && body.isHero) {
+            heroDead = true;
+            break;
+          }
+          if (!body.alive) break;
+        }
+      }
+    }
+    if (heroDead) break;
+    if (!body.alive) continue;
+
     // Check active dynamic projectiles
     for (const p of run.projectiles) {
       if (!p.active) continue;
@@ -629,6 +1239,11 @@ export function advance(run, pressed = false) {
           if (body.isHero) {
             heroDead = true;
             break;
+          }
+          if (p.growOnHit && p.width < 46) {
+            p.width += 4;
+            p.height += 4;
+            p.top = p.y + p.height;
           }
           if (!p.pierce) {
             p.active = false;
@@ -654,7 +1269,6 @@ export function advance(run, pressed = false) {
       const damaged = damageActor(run, body, pitCause, pit, pitKey);
       if (body.isHero) break;
       if (body.alive) {
-        // Surviving multi-HP dead enemy enters ghostly recovery back onto safe ground
         body.recovering = true;
         body.recoveryStartTick = tick;
         body.y = Math.max(body.y, -48);

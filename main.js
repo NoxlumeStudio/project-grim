@@ -1,11 +1,11 @@
-import { STAGES } from './stages.js?v=20261202-4';
-import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261202-4';
-import { draw, VIEW } from './render.js?v=20261202-4';
-import { ui } from './strings.js?v=20261202-4';
-import { readProgress, remember, rememberCurrent } from './progress.js?v=20261202-4';
-import { Sound } from './sound.js?v=20261202-4';
-import { bindInput } from './input.js?v=20261202-4';
-import { assets } from './assets.js?v=20261202-4';
+import { STAGES } from './stages.js?v=20261203-1';
+import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261203-1';
+import { draw, VIEW } from './render.js?v=20261203-1';
+import { ui } from './strings.js?v=20261203-1';
+import { readProgress, remember, rememberCurrent } from './progress.js?v=20261203-1';
+import { Sound } from './sound.js?v=20261203-1';
+import { bindInput } from './input.js?v=20261203-1';
+import { assets } from './assets.js?v=20261203-1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('world');
@@ -244,6 +244,33 @@ function tick() {
         if (event.actor === run.hero) audio.play('spring');
         break;
       }
+      case 'geyser': {
+        effects.push({ type: 'curse', x: event.actor.x, y: event.actor.y, color: '#9ee8ff', at: now });
+        audio.play('geyser');
+        break;
+      }
+      case 'switch': {
+        effects.push({ type: 'curse', x: event.sw.x + event.sw.width / 2, y: event.sw.level ?? 0, color: '#ffe57a', at: now });
+        audio.play('switch');
+        break;
+      }
+      case 'domino': {
+        effects.push({ type: 'defeat', x: event.domino.x, y: event.domino.level + 24, color: '#d6be9c', at: now });
+        audio.play('domino');
+        break;
+      }
+      case 'explosion': {
+        const b = event.barrel;
+        effects.push({
+          type: 'explosion',
+          x: b.x + b.width / 2,
+          y: b.y + b.height / 2,
+          radius: b.blastRadius ?? 78,
+          at: now,
+        });
+        audio.play('explosion');
+        break;
+      }
       case 'ghost': {
         effects.push({ type: 'ghost', x: event.actor.x, y: event.actor.y, color: '#99f3ff', at: now });
         break;
@@ -329,7 +356,7 @@ function frame(ms) {
     $('action').textContent = ui.retry;
   }
 
-  effects = effects.filter(e => now - e.at < (e.type === 'corpse' ? 0.80 : e.type === 'curse' ? 0.24 : 0.60));
+  effects = effects.filter(e => now - e.at < (e.type === 'corpse' ? 0.80 : e.type === 'curse' ? 0.24 : e.type === 'explosion' ? 0.45 : 0.60));
   draw(ctx, stage, run, scene, now, effects);
   requestAnimationFrame(frame);
 }

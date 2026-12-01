@@ -1,4 +1,4 @@
-import { assets } from './assets.js?v=20261202-4';
+import { assets } from './assets.js?v=20261203-1';
 
 const tones = {
   jump: [290, 485, 0.10, 'triangle'],
@@ -8,6 +8,10 @@ const tones = {
   death: [152, 46, 0.28, 'sawtooth'],
   pulse: [133, 74, 0.09, 'square'],
   spring: [220, 680, 0.16, 'sine'],
+  geyser: [180, 520, 0.18, 'triangle'],
+  switch: [520, 780, 0.09, 'square'],
+  domino: [145, 58, 0.14, 'triangle'],
+  explosion: [130, 34, 0.28, 'sawtooth'],
   crack: [240, 95, 0.10, 'square'],
   collapse: [120, 42, 0.18, 'sawtooth'],
   bounce: [185, 92, 0.08, 'triangle'],

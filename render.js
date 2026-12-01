@@ -1,6 +1,6 @@
-import { PHYSICS } from './stages.js?v=20261202-4';
-import { trapState, spawnerTelegraph, groundAt } from './engine.js?v=20261202-4';
-import { assets, paintAsset } from './assets.js?v=20261202-4';
+import { PHYSICS } from './stages.js?v=20261203-1';
+import { trapState, spawnerTelegraph, groundAt, seesawHeightAt, geyserState, dominoBox } from './engine.js?v=20261203-1';
+import { assets, paintAsset } from './assets.js?v=20261203-1';
 
 export const VIEW = { width: 1120, height: 520, floor: 400 };
 const { width: W, height: H, floor: F } = VIEW;
@@ -185,6 +185,320 @@ function titleMotif(ctx, stage, time) {
   ctx.restore();
 }
 
+function drawZones(ctx, stage, camera, time) {
+  for (const z of stage.zones ?? []) {
+    if (z.end < camera - 20 || z.x > camera + W + 20) continue;
+    const x = z.x - camera;
+    const w = z.end - z.x;
+    const top = F - (z.level ?? 0);
+
+    if (z.kind === 'wind') {
+      const yTop = F - (z.yMax ?? 165);
+      const yBot = F - (z.yMin ?? 8);
+      const h = Math.max(24, yBot - yTop);
+      const dir = (z.windVx ?? -115) < 0 ? -1 : 1;
+      ctx.save();
+      box(ctx, 'rgba(155, 228, 255, 0.09)', x, yTop, w, h);
+      ctx.strokeStyle = 'rgba(180, 238, 255, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 8]);
+      ctx.strokeRect(x, yTop, w, h);
+      ctx.setLineDash([]);
+      // Animated wind streaks
+      ctx.strokeStyle = 'rgba(210, 245, 255, 0.65)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 6; i++) {
+        const py = yTop + 14 + (i / 5) * (h - 28);
+        const shift = ((time * 220 * dir + i * 53) % w + w) % w;
+        const sx = x + shift;
+        const len = Math.min(36, Math.max(10, dir < 0 ? sx - x : x + w - sx));
+        ctx.beginPath();
+        ctx.moveTo(sx, py);
+        ctx.lineTo(sx + dir * len, py);
+        ctx.stroke();
+        polygon(ctx, '#d4f5ffaa', [
+          [sx + dir * len, py],
+          [sx + dir * (len - 7), py - 4],
+          [sx + dir * (len - 7), py + 4],
+        ]);
+      }
+      ctx.restore();
+    } else if (z.kind === 'quicksand') {
+      box(ctx, '#b88b4a', x, top - 2, w, 16);
+      box(ctx, '#e2be76', x, top - 2, w, 4);
+      // Swirling sand ripples
+      ctx.strokeStyle = '#6e491f';
+      ctx.lineWidth = 2;
+      for (let sx = x + 12; sx < x + w - 10; sx += 26) {
+        const wave = Math.sin(time * 6 + sx * 0.08) * 3;
+        ctx.beginPath();
+        ctx.moveTo(sx - 8, top + 6 + wave * 0.5);
+        ctx.quadraticCurveTo(sx, top + 2 - wave * 0.5, sx + 8, top + 6 + wave * 0.5);
+        ctx.stroke();
+      }
+      // Slow-down left chevrons
+      for (let sx = x + 18; sx < x + w - 12; sx += 34) {
+        polygon(ctx, '#5c3614cc', [[sx - 5, top + 10], [sx + 3, top + 6], [sx + 3, top + 14]]);
+      }
+    } else if (z.kind === 'conveyor') {
+      const dir = (z.speedDelta ?? 95) >= 0 ? 1 : -1;
+      box(ctx, '#262230', x, top - 3, w, 14);
+      box(ctx, '#4f495e', x + 4, top - 1, w - 8, 10);
+      // Animated chevrons
+      const step = 22;
+      const offset = ((time * 95 * dir) % step + step) % step;
+      for (let sx = x + offset; sx < x + w - 6; sx += step) {
+        if (sx < x + 6) continue;
+        polygon(ctx, dir > 0 ? '#78f0c8' : '#ff9b7a', [
+          [sx + dir * 5, top + 4],
+          [sx - dir * 3, top],
+          [sx - dir * 3, top + 8],
+        ]);
+      }
+      circle(ctx, '#9ca6ba', x + 5, top + 4, 5, '#191420', 1.6);
+      circle(ctx, '#9ca6ba', x + w - 5, top + 4, 5, '#191420', 1.6);
+    } else if (z.kind === 'iceSlip') {
+      box(ctx, '#7ce0ff', x, top - 3, w, 10);
+      box(ctx, '#e8fbff', x, top - 3, w, 3);
+      // Gliding sparkles
+      const step = 28;
+      const offset = ((time * 110) % step + step) % step;
+      for (let sx = x + offset; sx < x + w - 8; sx += step) {
+        polygon(ctx, '#ffffffcc', [[sx + 7, top + 2], [sx - 2, top - 1], [sx - 2, top + 5]]);
+      }
+    }
+  }
+}
+
+function drawSeesaws(ctx, seesaws, camera) {
+  for (const ss of seesaws ?? []) {
+    if (ss.end < camera - 40 || ss.x > camera + W + 40) continue;
+    const x1 = ss.x - camera;
+    const x2 = ss.end - camera;
+    const mx = ss.mid - camera;
+    const y1 = F - seesawHeightAt(ss, ss.x);
+    const y2 = F - seesawHeightAt(ss, ss.end);
+    const baseY = F - ss.level;
+
+    // Fulcrum triangle
+    polygon(ctx, '#4a3530', [[mx - 16, baseY + 26], [mx + 16, baseY + 26], [mx, baseY + 4]], '#181018', 2);
+    circle(ctx, '#f2c777', mx, baseY + 5, 5, '#181018', 1.8);
+
+    // Tilting plank
+    ctx.save();
+    ctx.strokeStyle = '#1b1116';
+    ctx.lineWidth = 13;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x1, y1 + 4);
+    ctx.lineTo(x2, y2 + 4);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#c9884f';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1 + 4);
+    ctx.lineTo(x2, y2 + 4);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#ffe0a3';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1 + 1);
+    ctx.lineTo(x2, y2 + 1);
+    ctx.stroke();
+
+    // Launch chevron when tilted up on left
+    if (ss.tilt > 0.3) {
+      const lx = x1 + 28;
+      const ly = y1 - 12;
+      polygon(ctx, '#ffe788', [[lx - 7, ly + 6], [lx, ly - 5], [lx + 7, ly + 6]]);
+    }
+    ctx.restore();
+  }
+}
+
+function drawGeysers(ctx, geysers, camera, tick, time) {
+  for (const g of geysers ?? []) {
+    if (g.x + g.width < camera - 20 || g.x > camera + W + 20) continue;
+    const x = g.x - camera;
+    const w = g.width;
+    const baseY = F - (g.level ?? 0);
+    const gs = geyserState(g, tick);
+
+    // Vent rim
+    box(ctx, '#312338', x - 4, baseY - 6, w + 8, 8);
+    box(ctx, gs.active ? '#8ce8ff' : gs.warning ? '#ffe082' : '#588299', x, baseY - 6, w, 4);
+
+    if (gs.warning) {
+      box(ctx, '#99ecff', x, baseY - 12, w * gs.progress, 4);
+      for (let i = 0; i < 3; i++) {
+        const bx = x + 6 + ((i * 13 + tick * 2) % Math.max(8, w - 12));
+        const by = baseY - 10 - ((tick * 3 + i * 9) % 24);
+        circle(ctx, '#c7f7ffaa', bx, by, 3.2);
+      }
+    }
+    if (gs.active && gs.h > 8) {
+      const grad = ctx.createLinearGradient(0, baseY - gs.h, 0, baseY);
+      grad.addColorStop(0, 'rgba(235, 252, 255, 0.92)');
+      grad.addColorStop(0.5, 'rgba(122, 224, 255, 0.72)');
+      grad.addColorStop(1, 'rgba(72, 165, 225, 0.85)');
+      box(ctx, grad, x + 2, baseY - gs.h, w - 4, gs.h);
+      // Updraft chevrons
+      const mid = x + w / 2;
+      for (let k = 0; k < 3; k++) {
+        const cy = baseY - ((time * 260 + k * 44) % Math.max(24, gs.h));
+        polygon(ctx, '#ffffffcc', [[mid - 8, cy + 6], [mid, cy - 4], [mid + 8, cy + 6]]);
+      }
+    }
+  }
+}
+
+function drawSwitches(ctx, switches, stage, run, camera, time) {
+  for (const sw of switches ?? []) {
+    if (sw.x + sw.width < camera - 260 || sw.x > camera + W + 260) continue;
+    const x = sw.x - camera;
+    const baseY = F - (sw.level ?? 0);
+    const danger = sw.danger;
+    const activeColor = danger ? '#ff6961' : '#54e8d2';
+    const pressedColor = '#665b70';
+
+    // Draw glowing rune connection line to targets so players see cause & effect!
+    const targets = Array.isArray(sw.targets) ? sw.targets : sw.target ? [sw.target] : [];
+    for (const tgt of targets) {
+      let tx = null;
+      let ty = baseY + 8;
+      if (tgt.kind === 'domino') {
+        const d = (run?.dominoes ?? stage.dominoes ?? []).find(o => o.id === tgt.id);
+        if (d) { tx = d.x + d.width / 2 - camera; ty = F - d.level + 8; }
+      } else if (tgt.kind === 'barrel') {
+        const b = (run?.barrels ?? stage.barrels ?? []).find(o => o.id === tgt.id);
+        if (b) { tx = b.x + b.width / 2 - camera; ty = F - b.y + 8; }
+      } else if (tgt.kind === 'collapse') {
+        const c = (run?.collapsibles ?? stage.collapsibles ?? []).find(o => o.id === tgt.id);
+        if (c) { tx = (c.x + c.end) / 2 - camera; ty = F - c.level + 8; }
+      } else if (tgt.kind === 'spawner') {
+        const sp = (stage.spawners ?? []).find(o => o.id === tgt.id);
+        if (sp) { tx = sp.originX - camera; ty = F - sp.y; }
+      }
+      if (tx !== null) {
+        ctx.save();
+        ctx.strokeStyle = sw.pressed ? '#ffe888aa' : danger ? 'rgba(255,110,95,0.45)' : 'rgba(84,232,210,0.45)';
+        ctx.lineWidth = sw.pressed ? 2.5 : 1.6;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(x + sw.width / 2, baseY + 6);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+    }
+
+    if (sw.x + sw.width < camera - 20 || sw.x > camera + W + 20) continue;
+    // Switch base & button plate
+    box(ctx, '#241a2e', x - 3, baseY - 4, sw.width + 6, 6);
+    const lift = sw.pressed ? 2 : 8;
+    const pulse = sw.pressed ? 0 : Math.sin(time * 8) * 1.2;
+    box(ctx, '#181020', x - 1, baseY - lift - 2, sw.width + 2, lift + 2);
+    box(ctx, sw.pressed ? pressedColor : activeColor, x, baseY - lift, sw.width, lift - 1);
+    if (!sw.pressed) {
+      const mid = x + sw.width / 2;
+      polygon(ctx, activeColor, [[mid - 6, baseY - 19 + pulse], [mid + 6, baseY - 19 + pulse], [mid, baseY - 12 + pulse]]);
+    }
+  }
+}
+
+function drawDominoes(ctx, dominoes, camera, tick) {
+  for (const dom of dominoes ?? []) {
+    if (dom.x + dom.height < camera - 60 || dom.x - dom.height > camera + W + 60) continue;
+    const pivotX = dom.x + dom.width / 2 - camera;
+    const pivotY = F - dom.level;
+    const dir = dom.dir ?? -1;
+    let angle = dom.angle ?? 0;
+    if (dom.state === 'falling') {
+      const db = dominoBox(dom, tick);
+      if (db) angle = db.angle;
+    } else if (dom.state === 'fallen') {
+      angle = Math.PI / 2;
+    }
+
+    ctx.save();
+    ctx.translate(pivotX, pivotY);
+    ctx.rotate(dir * angle);
+
+    const alpha = dom.state === 'fallen' ? 0.45 : 1;
+    ctx.globalAlpha = alpha;
+    const hw = dom.width / 2;
+    // Carved stone pillar
+    box(ctx, '#1b1320', -hw - 1.5, -dom.height - 1.5, dom.width + 3, dom.height + 2);
+    box(ctx, dom.state === 'falling' ? '#e3a668' : '#9c8a82', -hw, -dom.height, dom.width, dom.height);
+    box(ctx, dom.state === 'falling' ? '#ffe099' : '#d6c3b0', -hw + 3, -dom.height + 3, dom.width - 6, dom.height - 8);
+    // Decorative stone bands
+    for (let y = -dom.height + 16; y < -10; y += 22) {
+      box(ctx, '#5c4b52', -hw + 2, y, dom.width - 4, 3);
+    }
+    // Lean-direction chevron when standing
+    if (dom.state === 'standing') {
+      polygon(ctx, '#ffe285cc', [
+        [dir * 6, -dom.height - 9],
+        [-dir * 3, -dom.height - 14],
+        [-dir * 3, -dom.height - 4],
+      ]);
+    }
+    ctx.restore();
+  }
+}
+
+function drawBarrels(ctx, barrels, camera, tick, time) {
+  for (const b of barrels ?? []) {
+    if (b.x + 120 < camera || b.x - 120 > camera + W) continue;
+    const x = b.x - camera;
+    const y = F - (b.y + b.height);
+    const cx = x + b.width / 2;
+    const cy = y + b.height / 2;
+
+    if (b.state === 'exploded') {
+      const age = tick - b.explodeTick;
+      const dur = b.blastTicks ?? 14;
+      if (age >= 0 && age < dur) {
+        const p = age / dur;
+        const r = (b.blastRadius ?? 78) * (0.65 + 0.45 * p);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - p * 0.85);
+        circle(ctx, '#ff6830aa', cx, cy, r, '#ffe88a', 3);
+        circle(ctx, '#ffb84dcc', cx, cy, r * 0.68);
+        circle(ctx, '#fff7cc', cx, cy, r * 0.35);
+        ctx.restore();
+      }
+      continue;
+    }
+
+    const jitter = b.state === 'fuse' ? Math.sin(tick * 2.8) * 3 : 0;
+    const flash = b.state === 'fuse' && Math.floor(tick / 2) % 2 === 0;
+    ctx.save();
+    ctx.translate(cx + jitter, cy);
+    // Powder keg body
+    box(ctx, '#1b0d14', -b.width / 2 - 1.5, -b.height / 2 - 1.5, b.width + 3, b.height + 3);
+    box(ctx, flash ? '#fff099' : '#c93832', -b.width / 2, -b.height / 2, b.width, b.height);
+    // Hazard iron bands
+    box(ctx, '#382a34', -b.width / 2, -b.height / 2 + 5, b.width, 4);
+    box(ctx, '#382a34', -b.width / 2, b.height / 2 - 9, b.width, 4);
+    // Explosive emblem
+    polygon(ctx, '#ffe266', [[0, -6], [6, 4], [-6, 4]]);
+    // Sparking fuse on top
+    ctx.strokeStyle = '#d6b78a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -b.height / 2);
+    ctx.quadraticCurveTo(6, -b.height / 2 - 7, 10, -b.height / 2 - 5);
+    ctx.stroke();
+    const spark = 3 + Math.sin(time * 32) * 1.6;
+    circle(ctx, '#fff299', 10, -b.height / 2 - 5, spark);
+    ctx.restore();
+  }
+}
+
 function drawCollapsible(ctx, col, camera, tick) {
   if (col.state === 'collapsed') return;
   if (col.end < camera - 20 || col.x > camera + W + 20) return;
@@ -195,7 +509,7 @@ function drawCollapsible(ctx, col, camera, tick) {
 
   const palette = col.style === 'ice'
     ? ['#6ec7e8', '#b8f2ff', '#1b4764']
-    : col.style === 'deck'
+    : col.style === 'deck' || col.style === 'bridge'
       ? ['#7f5036', '#d69963', '#2e1a12']
       : ['#6b5a55', '#d6b28a', '#241c24'];
 
@@ -203,7 +517,6 @@ function drawCollapsible(ctx, col, camera, tick) {
   box(ctx, palette[0], x, top, w, 16);
   box(ctx, palette[1], x, top, w, 4);
 
-  // Tile / plank joints & warning fractures
   const segs = Math.max(3, Math.round(w / 24));
   const sw = w / segs;
   ctx.strokeStyle = col.state === 'cracking' ? '#ffdd77' : '#18111c';
@@ -217,7 +530,6 @@ function drawCollapsible(ctx, col, camera, tick) {
     ctx.stroke();
   }
 
-  // Danger glow strip when cracking
   if (col.state === 'cracking') {
     const remain = Math.max(0, (col.collapseTick - tick) / Math.max(1, col.delayTicks));
     box(ctx, '#ff6d59', x, top + 16, w * (1 - remain), 4);
@@ -227,7 +539,6 @@ function drawCollapsible(ctx, col, camera, tick) {
       box(ctx, palette[1], dx, dy, 4, 4);
     }
   } else {
-    // Subtle downward fracture arrow hint so players recognize collapsible floors
     const mid = x + w / 2;
     polygon(ctx, '#ffe299b0', [[mid - 6, top + 7], [mid + 6, top + 7], [mid, top + 13]]);
   }
@@ -241,9 +552,7 @@ function drawSpring(ctx, sp, camera, tick, flashTick) {
   const stretch = age < 18 ? Math.sin((age / 18) * Math.PI) * 14 : 0;
   const h = 11 + stretch;
 
-  // Base plate
   box(ctx, '#2a1c36', x, base - 5, sp.width, 6);
-  // Coils
   ctx.strokeStyle = '#d6b6ff';
   ctx.lineWidth = 2.5;
   ctx.beginPath();
@@ -251,64 +560,86 @@ function drawSpring(ctx, sp, camera, tick, flashTick) {
   ctx.lineTo(x + sp.width - 5, base - 4 - h * 0.45);
   ctx.lineTo(x + 5, base - 4 - h * 0.85);
   ctx.stroke();
-  // Top glowing bounce cap
   box(ctx, '#1a0f24', x - 2, base - h - 7, sp.width + 4, 8);
   box(ctx, age < 18 ? '#fff2aa' : '#9c6bff', x - 1, base - h - 6, sp.width + 2, 6);
-  // Upward chevron
   const mid = x + sp.width / 2;
   polygon(ctx, '#fff6cc', [[mid - 6, base - h - 10], [mid, base - h - 17], [mid + 6, base - h - 10]]);
 }
 
-function drawSpawnerTelegraphs(ctx, stage, camera, tick, time) {
+function drawSpawnerDecor(ctx, stage, camera) {
   for (const sp of stage.spawners ?? []) {
-    const tel = spawnerTelegraph(sp, tick);
+    if (!sp.sourceLook) continue;
+    const sx = sp.originX - camera;
+    if (sx < -60 || sx > W + 60) continue;
+    const sy = F - sp.y;
+    if (sp.sourceLook === 'cannon') {
+      box(ctx, '#4f3224', sx - 8, sy - 10, 32, 12);
+      box(ctx, '#2d2d3a', sx - 12, sy - 24, 34, 16);
+      circle(ctx, '#14111a', sx - 12, sy - 16, 7, '#6d7084', 2);
+      circle(ctx, '#7d5034', sx + 4, sy - 4, 8, '#1a0e12', 2);
+    } else if (sp.sourceLook === 'statueMouth') {
+      box(ctx, '#6e605b', sx - 6, sy - 42, 34, 46);
+      box(ctx, '#998982', sx - 2, sy - 38, 26, 38);
+      box(ctx, '#26141d', sx - 6, sy - 22, 14, 14);
+      circle(ctx, '#ff9d47', sx + 10, sy - 30, 3.5);
+    }
+  }
+}
+
+function drawSpawnerTelegraphs(ctx, stage, run, camera, tick, time) {
+  for (const sp of stage.spawners ?? []) {
+    const tel = spawnerTelegraph(sp, tick, run);
     if (!tel) continue;
 
     const p = tel.progress;
     const pulse = 0.55 + 0.45 * Math.sin(time * 28);
 
     if (sp.motion === 'drop') {
-      const sx = sp.originX - camera;
-      if (sx + sp.width < -40 || sx > W + 40) continue;
-      const cx = sx + sp.width / 2;
-      const g = groundAt(stage, sp.originX + sp.width / 2);
-      const floorY = F - (g?.level ?? 0);
+      const count = sp.fireOffsets?.length ?? 1;
+      for (let i = 0; i < count; i++) {
+        const originX = sp.originX + (sp.offsetStepX ?? 0) * i;
+        const sx = originX - camera;
+        if (sx + sp.width < -40 || sx > W + 40) continue;
+        const cx = sx + sp.width / 2;
+        const g = groundAt(stage, originX + sp.width / 2, run);
+        const floorY = F - (g?.level ?? 0);
 
-      // Vertical dust / danger line
-      ctx.save();
-      ctx.strokeStyle = `rgba(255, 198, 120, ${0.22 + p * 0.42})`;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 8]);
-      ctx.beginPath();
-      ctx.moveTo(cx, 24);
-      ctx.lineTo(cx, floorY);
-      ctx.stroke();
-      ctx.setLineDash([]);
+        ctx.save();
+        ctx.strokeStyle = sp.style === 'lightning'
+          ? `rgba(255, 244, 140, ${0.35 + p * 0.55})`
+          : `rgba(255, 198, 120, ${0.22 + p * 0.42})`;
+        ctx.lineWidth = sp.style === 'lightning' ? 3 : 2;
+        ctx.setLineDash([6, 8]);
+        ctx.beginPath();
+        ctx.moveTo(cx, 24);
+        ctx.lineTo(cx, floorY);
+        ctx.stroke();
+        ctx.setLineDash([]);
 
-      // Growing impact shadow on floor
-      const rx = (sp.width * 0.45 + 6) * (0.45 + 0.55 * p);
-      ctx.fillStyle = `rgba(255, 92, 72, ${0.25 + p * 0.45})`;
-      ctx.beginPath();
-      ctx.ellipse(cx, floorY - 1, rx, 5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffe29c';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
+        const rx = (sp.width * 0.45 + 6) * (0.45 + 0.55 * p);
+        ctx.fillStyle = `rgba(255, 92, 72, ${0.25 + p * 0.45})`;
+        ctx.beginPath();
+        ctx.ellipse(cx, floorY - 1, rx, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffe29c';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
 
-      // Trembling object up high before release
-      const jitter = Math.sin(tick * 2.2) * (1 + p * 3);
-      const topY = Math.max(14, F - sp.y);
-      drawProjectileShape(ctx, { ...sp, angle: 0 }, sx + jitter, topY, sp.width, sp.height, time);
-      ctx.restore();
-    } else if (sp.motion === 'horizontal' || sp.motion === 'roller' || sp.motion === 'bounce') {
+        const jitter = Math.sin(tick * 2.2 + i) * (1 + p * 3);
+        const topY = Math.max(14, F - sp.y);
+        drawProjectileShape(ctx, { ...sp, angle: 0 }, sx + jitter, topY, sp.width, sp.height, time);
+        ctx.restore();
+      }
+    } else {
       const sy = F - (sp.y + sp.height / 2);
       const sx = Math.min(W - 22, sp.originX - camera);
       if (sx < -40) continue;
 
-      // Sightline dash for horizontal projectiles
-      if (sp.motion === 'horizontal') {
+      if (sp.motion === 'horizontal' || sp.motion === 'boomerang') {
         ctx.save();
-        ctx.strokeStyle = `rgba(255, 170, 110, ${(0.18 + p * 0.35) * pulse})`;
+        ctx.strokeStyle = sp.motion === 'boomerang'
+          ? `rgba(255, 224, 110, ${(0.25 + p * 0.4) * pulse})`
+          : `rgba(255, 170, 110, ${(0.18 + p * 0.35) * pulse})`;
         ctx.lineWidth = 2;
         ctx.setLineDash([8, 10]);
         ctx.beginPath();
@@ -319,7 +650,6 @@ function drawSpawnerTelegraphs(ctx, stage, camera, tick, time) {
         ctx.restore();
       }
 
-      // Launcher / right-edge incoming warning badge
       const badgeX = Math.min(W - 28, Math.max(40, sx));
       const badgeY = Math.max(54, Math.min(F - 18, sy));
       ctx.save();
@@ -328,8 +658,7 @@ function drawSpawnerTelegraphs(ctx, stage, camera, tick, time) {
       ctx.font = '900 15px system-ui';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('!', badgeX, badgeY + 1);
-      // Left-pointing incoming chevron
+      ctx.fillText(sp.motion === 'boomerang' ? '⇄' : '!', badgeX, badgeY + 1);
       polygon(ctx, '#ffbd7a', [[badgeX - 18, badgeY], [badgeX - 11, badgeY - 6], [badgeX - 11, badgeY + 6]]);
       ctx.restore();
     }
@@ -344,25 +673,30 @@ function drawProjectileShape(ctx, p, x, y, w, h, time) {
   ctx.save();
   switch (p.style) {
     case 'arrow':
+    case 'arrowRain':
     case 'poisonArrow': {
       const poison = p.style === 'poisonArrow';
       const shaft = poison ? '#7be67c' : '#f2c985';
       const tip = poison ? '#c8ff8c' : '#fff2cf';
-      box(ctx, '#1b111c', x + 4, cy - 3.5, w - 4, 7);
-      box(ctx, shaft, x + 5, cy - 2, w - 7, 4);
-      // Pointing left
-      polygon(ctx, tip, [[x - 2, cy], [x + 11, cy - 6], [x + 11, cy + 6]], '#1b111c', 1.8);
-      // Fletching on right
-      polygon(ctx, poison ? '#45b05e' : '#d45a55', [[x + w - 9, cy], [x + w + 2, cy - 6], [x + w - 2, cy], [x + w + 2, cy + 6]]);
-      if (p.pierce) {
-        ctx.strokeStyle = poison ? '#88ff9988' : '#ffe59988';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(x + w, cy - 4);
-        ctx.lineTo(x + w + 18, cy - 4);
-        ctx.moveTo(x + w, cy + 4);
-        ctx.lineTo(x + w + 14, cy + 4);
-        ctx.stroke();
+      if (p.motion === 'drop') {
+        box(ctx, '#1b111c', cx - 3, y, 6, h - 6);
+        box(ctx, shaft, cx - 1.8, y + 1, 3.6, h - 8);
+        polygon(ctx, tip, [[cx, y + h + 2], [cx - 6, y + h - 10], [cx + 6, y + h - 10]], '#1b111c', 1.6);
+      } else {
+        box(ctx, '#1b111c', x + 4, cy - 3.5, w - 4, 7);
+        box(ctx, shaft, x + 5, cy - 2, w - 7, 4);
+        polygon(ctx, tip, [[x - 2, cy], [x + 11, cy - 6], [x + 11, cy + 6]], '#1b111c', 1.8);
+        polygon(ctx, poison ? '#45b05e' : '#d45a55', [[x + w - 9, cy], [x + w + 2, cy - 6], [x + w - 2, cy], [x + w + 2, cy + 6]]);
+        if (p.pierce) {
+          ctx.strokeStyle = poison ? '#88ff9988' : '#ffe59988';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x + w, cy - 4);
+          ctx.lineTo(x + w + 18, cy - 4);
+          ctx.moveTo(x + w, cy + 4);
+          ctx.lineTo(x + w + 14, cy + 4);
+          ctx.stroke();
+        }
       }
       break;
     }
@@ -371,8 +705,19 @@ function drawProjectileShape(ctx, p, x, y, w, h, time) {
       box(ctx, '#1b111c', x + 6, cy - 4, w - 6, 8);
       box(ctx, '#d9a464', x + 7, cy - 2.5, w - 8, 5);
       polygon(ctx, '#eef4ff', [[x - 4, cy], [x + 15, cy - 7], [x + 15, cy + 7]], '#1b111c', 2);
-      // Crimson tassel
       polygon(ctx, '#e84855', [[x + 14, cy + 2], [x + 26, cy + 10], [x + 22, cy + 2]]);
+      break;
+    }
+
+    case 'boomerang': {
+      ctx.translate(cx, cy);
+      ctx.rotate(p.angle || -time * 16);
+      const r = Math.max(w, h) * 0.56;
+      polygon(ctx, '#f5c256', [
+        [-r, -r * 0.35], [-r * 0.1, -r * 0.9], [r * 0.95, -r * 0.2],
+        [r * 0.45, r * 0.1], [-r * 0.15, -r * 0.38], [-r * 0.55, r * 0.25],
+      ], '#1b1018', 2.2);
+      polygon(ctx, '#e84855', [[-r * 0.78, -r * 0.22], [-r * 0.35, -r * 0.6], [-r * 0.25, -r * 0.3], [-r * 0.52, 0]]);
       break;
     }
 
@@ -390,7 +735,6 @@ function drawProjectileShape(ctx, p, x, y, w, h, time) {
       const r = Math.min(w, h) / 2;
       circle(ctx, '#383847', cx, cy, r, '#120d16', 2.4);
       circle(ctx, '#686b82', cx - r * 0.28, cy - r * 0.28, r * 0.34);
-      // Iron rivets
       ctx.translate(cx, cy);
       ctx.rotate(p.angle ?? 0);
       for (let i = 0; i < 4; i++) {
@@ -404,7 +748,6 @@ function drawProjectileShape(ctx, p, x, y, w, h, time) {
     case 'lavaBall':
     case 'ember': {
       const r = Math.min(w, h) / 2;
-      // Trail
       const trailX = p.motion === 'drop' ? cx : cx + r * 1.4;
       const trailY = p.motion === 'drop' ? cy - r * 1.4 : cy;
       polygon(ctx, '#ff6a33aa', [
@@ -415,6 +758,37 @@ function drawProjectileShape(ctx, p, x, y, w, h, time) {
       circle(ctx, '#ff592b', cx, cy, r, '#240b12', 2);
       circle(ctx, '#ffb84d', cx - 1, cy, r * 0.68);
       circle(ctx, '#fff7c2', cx - 2, cy - 1, r * 0.34);
+      break;
+    }
+
+    case 'lavaWave': {
+      polygon(ctx, '#ff5226', [
+        [x, y + h], [x + w * 0.15, y + h * 0.2], [x + w * 0.45, y],
+        [x + w * 0.8, y + h * 0.3], [x + w, y + h],
+      ], '#240a10', 2);
+      polygon(ctx, '#ffd266', [
+        [x + w * 0.16, y + h], [x + w * 0.45, y + h * 0.25], [x + w * 0.72, y + h],
+      ]);
+      break;
+    }
+
+    case 'ghostSwarm': {
+      const r = Math.min(w, h) * 0.48;
+      circle(ctx, 'rgba(130, 224, 255, 0.35)', cx + 6, cy, r * 1.15);
+      polygon(ctx, '#c8f2ff', [
+        [cx - r, cy + r * 0.6], [cx - r, cy - r * 0.2], [cx, cy - r],
+        [cx + r, cy - r * 0.2], [cx + r + 8, cy + r * 0.7], [cx + r * 0.2, cy + r * 0.4],
+      ], '#1b2038', 1.8);
+      circle(ctx, '#1b1430', cx - 4, cy - 2, 2.5);
+      circle(ctx, '#1b1430', cx + 3, cy - 2, 2.5);
+      break;
+    }
+
+    case 'lightning': {
+      polygon(ctx, '#fff699', [
+        [cx + 4, y], [cx - 8, y + h * 0.45], [cx + 2, y + h * 0.48],
+        [cx - 6, y + h], [cx + 10, y + h * 0.42], [cx, y + h * 0.38],
+      ], '#ffffff', 1.5);
       break;
     }
 
@@ -478,7 +852,6 @@ function drawProjectileShape(ctx, p, x, y, w, h, time) {
       box(ctx, '#1b131d', x - 1, y - 1, w + 2, h + 2);
       box(ctx, '#9c8c84', x + 1, y + 1, w - 2, h - 2);
       box(ctx, '#c7b8ab', x + 3, y + 3, w - 6, 8);
-      // Angry statue eyes
       box(ctx, '#2b1922', x + 6, y + 15, 6, 5);
       box(ctx, '#2b1922', x + w - 12, y + 15, 6, 5);
       box(ctx, '#ff9152', x + 8, y + 17, 2, 2);
@@ -503,7 +876,6 @@ function drawProjectiles(ctx, stage, run, camera, time) {
     const y = F - p.top;
     if (x + p.width < -60 || x > W + 60) continue;
 
-    // Ground shadow for bouncing & rolling objects
     if (p.motion === 'bounce' || p.motion === 'roller') {
       const g = groundAt(stage, p.x + p.width / 2, run);
       if (g) {
@@ -557,26 +929,87 @@ function course(ctx, stage, run, camera, tick, time) {
     }
   }
 
-  // 3. Collapsing Floors
+  // 2b. Surface & Air Zones (Quicksand, Conveyor, Slippery Ice, Wind)
+  drawZones(ctx, stage, camera, time);
+
+  // 3. Collapsing Floors & Seesaws
   for (const col of run?.collapsibles ?? stage.collapsibles ?? []) {
     drawCollapsible(ctx, col, camera, tick);
   }
+  drawSeesaws(ctx, run?.seesaws ?? stage.seesaws ?? [], camera);
 
-  // 4. Spring Pads
+  // 4. Switches, Springs, Geysers, Dominoes, Explosive Barrels
+  drawSwitches(ctx, run?.switches ?? stage.switches ?? [], stage, run, camera, time);
   for (const sp of stage.springs ?? []) {
     drawSpring(ctx, sp, camera, tick, run?.springFlash?.get(sp.id));
   }
+  drawGeysers(ctx, stage.geysers ?? [], camera, tick, time);
+  drawDominoes(ctx, run?.dominoes ?? stage.dominoes ?? [], camera, tick);
+  drawBarrels(ctx, run?.barrels ?? stage.barrels ?? [], camera, tick, time);
+  drawSpawnerDecor(ctx, stage, camera);
 
-  // 5. Static, Periodic, Oscillating Hazards
+  // 5. Static, Periodic, Rotating & Creature Hazards
   for (const trap of stage.hazards) {
-    const reachX = trap.kind === 'pendulum'
-      ? [trap.pivotX - trap.length - 40, trap.pivotX + trap.length + 40]
-      : [trap.x - (trap.moveX ?? 0) - 20, trap.x + trap.width + (trap.moveX ?? 0) + 20];
+    const reachX = (trap.kind === 'pendulum' || trap.kind === 'firebar')
+      ? [trap.pivotX - (trap.length ?? trap.armLen ?? 120) - 44, trap.pivotX + (trap.length ?? trap.armLen ?? 120) + 44]
+      : [trap.x - (trap.moveX ?? 0) - 24, trap.x + trap.width + (trap.moveX ?? 0) + 24];
     if (reachX[1] < camera || reachX[0] > camera + W) continue;
 
-    const st = trapState(trap, tick);
+    const st = trapState(trap, tick, run);
     const active = st.active;
     const warning = st.warning;
+
+    // Rotating Fire Bar
+    if (trap.kind === 'firebar') {
+      const px = trap.pivotX - camera;
+      const py = F - trap.pivotY;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 165, 80, 0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.arc(px, py, trap.armLen ?? 76, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      circle(ctx, '#4f3340', px, py, 9, '#190f1a', 2);
+      circle(ctx, '#ffb866', px, py, 4);
+      for (const orb of st.orbs) {
+        const ox = orb.cx - camera;
+        const oy = F - orb.cy;
+        circle(ctx, '#ff4d26', ox, oy, orb.r + 1.5, '#260a10', 1.6);
+        circle(ctx, '#ffbe4d', ox, oy, orb.r * 0.65);
+        circle(ctx, '#fff7c4', ox, oy, orb.r * 0.3);
+      }
+      ctx.restore();
+      continue;
+    }
+
+    // Moving Giant Gear
+    if (trap.kind === 'gear') {
+      const rObj = st.moved;
+      const cx = rObj.x + rObj.width / 2 - camera;
+      const cy = F - (rObj.y + (rObj.top - rObj.y) / 2);
+      const rad = rObj.width / 2;
+      // Track slot
+      if (trap.moveX) {
+        const tx = trap.x + trap.width / 2 - camera;
+        box(ctx, '#1b1422aa', tx - trap.moveX, cy - 3, trap.moveX * 2, 6);
+      }
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rObj.spin);
+      const pts = [];
+      for (let j = 0; j < 20; j++) {
+        const a = (j * Math.PI) / 10;
+        const rr = rad * (j % 2 ? 0.78 : 1.04);
+        pts.push([Math.cos(a) * rr, Math.sin(a) * rr]);
+      }
+      polygon(ctx, '#9da7bd', pts, '#1b1320', 2);
+      circle(ctx, '#586075', 0, 0, rad * 0.56, '#1b1320', 1.8);
+      circle(ctx, '#ffe0a3', 0, 0, rad * 0.22);
+      ctx.restore();
+      continue;
+    }
 
     // Stone Pillar Press
     if (trap.kind === 'press') {
@@ -587,33 +1020,27 @@ function course(ctx, stage, run, camera, tick, time) {
       const h = Math.max(12, botY - topY);
       const jitter = warning ? Math.sin(tick * 2.4) * 3 : 0;
 
-      // Ground impact zone guide
       ctx.strokeStyle = warning || active?.slamming ? '#ffaa66aa' : '#a8969e44';
       ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 6]);
       ctx.strokeRect(x + 2, botY, w - 4, Math.max(0, F - botY));
       ctx.setLineDash([]);
 
-      // Pillar shaft & heavy stone head
       box(ctx, '#1a121d', x + jitter - 2, topY, w + 4, h + 2);
       box(ctx, '#6c5a61', x + jitter, topY, w, h);
       box(ctx, '#99827e', x + jitter + 4, topY, w - 8, h - 10);
       box(ctx, warning ? '#ffd670' : '#d69766', x + jitter, botY - 10, w, 10);
-      // Warning glow bar
-      if (warning) {
-        box(ctx, '#ffe48f', x, F - 5, w * st.progress, 4);
-      }
+      if (warning) box(ctx, '#ffe48f', x, F - 5, w * st.progress, 4);
       continue;
     }
 
-    // Swinging Pendulum (Axe / Ship Rigging)
+    // Swinging Pendulum (Axe / Warhammer / Ship Rigging)
     if (trap.kind === 'pendulum') {
       const px = trap.pivotX - camera;
       const py = F - trap.pivotY;
       const cx = st.cx - camera;
       const cy = F - st.cy;
 
-      // Subtle dotted swing arc
       ctx.save();
       ctx.strokeStyle = '#ffcb8838';
       ctx.lineWidth = 1.5;
@@ -623,7 +1050,6 @@ function course(ctx, stage, run, camera, tick, time) {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Pivot & chain
       circle(ctx, '#4f3f52', px, py, 7, '#18101c', 2);
       ctx.strokeStyle = trap.style === 'rigging' ? '#c99b66' : '#a9a2b8';
       ctx.lineWidth = 3.5;
@@ -632,10 +1058,15 @@ function course(ctx, stage, run, camera, tick, time) {
       ctx.lineTo(cx, cy);
       ctx.stroke();
 
-      // Axe / Rigging Head
       ctx.translate(cx, cy);
       ctx.rotate(-st.angle);
-      if (trap.style === 'rigging') {
+      if (trap.style === 'hammer') {
+        box(ctx, '#18101c', -22, -14, 44, 28);
+        box(ctx, '#7f879c', -20, -12, 40, 24);
+        box(ctx, '#cfd8eb', -18, -10, 36, 7);
+        box(ctx, '#e8a866', -22, -6, 6, 12);
+        box(ctx, '#e8a866', 16, -6, 6, 12);
+      } else if (trap.style === 'rigging') {
         box(ctx, '#734a31', -12, -10, 24, 20);
         polygon(ctx, '#efc073', [[-15, -6], [15, -6], [18, 8], [0, 14], [-18, 8]], '#1a1019', 2);
       } else {
@@ -647,27 +1078,114 @@ function course(ctx, stage, run, camera, tick, time) {
       continue;
     }
 
-    // Carnivorous Plant (Chomp)
-    if (trap.kind === 'chomp') {
+    // Creature Traps: Carnivorous Plant / Giant Snake / Underworld Hand / Treasure Mimic
+    if (trap.kind === 'chomp' || trap.kind === 'snake' || trap.kind === 'hand' || trap.kind === 'mimic') {
       const x = trap.x - camera;
       const w = trap.width;
       const baseY = F - (trap.baseY ?? 0);
       const h = st.h;
       const cx = x + w / 2;
+      const jitter = warning ? Math.sin(tick * 2.6) * 2.5 : 0;
 
-      // Stem & base leaves
+      if (trap.kind === 'mimic') {
+        ctx.save();
+        ctx.translate(cx + jitter, baseY);
+        // Chest lower body
+        box(ctx, '#1b1018', -w / 2 - 1, -20, w + 2, 20);
+        box(ctx, '#8c5530', -w / 2, -19, w, 18);
+        box(ctx, '#f2c85b', -w / 2, -14, w, 4);
+        // Opening jaw lid
+        const lidLift = active ? st.ext * 22 : warning ? 4 : 0;
+        if (active) {
+          // Mouth cavity + fangs + tongue
+          box(ctx, '#4f1024', -w / 2 + 2, -18 - lidLift, w - 4, lidLift + 4);
+          for (let tx = -w / 2 + 5; tx <= w / 2 - 5; tx += 7) {
+            polygon(ctx, '#fff5d8', [[tx - 2.5, -18 - lidLift], [tx + 2.5, -18 - lidLift], [tx, -12 - lidLift]]);
+            polygon(ctx, '#fff5d8', [[tx - 2.5, -14], [tx + 2.5, -14], [tx, -20]]);
+          }
+          polygon(ctx, '#ff6b8b', [[-6, -15], [6, -15], [2, -26 - lidLift * 0.3]]);
+        }
+        // Gold lid
+        box(ctx, '#1b1018', -w / 2 - 2, -28 - lidLift, w + 4, 10);
+        box(ctx, '#b3713c', -w / 2 - 1, -27 - lidLift, w + 2, 8);
+        box(ctx, '#ffda6b', -4, -23 - lidLift, 8, 6);
+        if (warning) box(ctx, '#ffdf78', -w / 2, -4, w * st.progress, 3);
+        ctx.restore();
+        continue;
+      }
+
+      if (trap.kind === 'snake') {
+        // Earthen burrow mound
+        polygon(ctx, '#5c432b', [[x - 8, baseY], [cx, baseY - 12], [x + w + 8, baseY]], '#1c1210', 2);
+        if (warning) {
+          box(ctx, '#ffdf78', x, baseY - 15, w * st.progress, 3.5);
+          circle(ctx, '#99e665', cx + jitter, baseY - 12, 6, '#142414', 1.6);
+        }
+        if (active) {
+          ctx.save();
+          ctx.strokeStyle = '#142616';
+          ctx.lineWidth = 14;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cx, baseY - 4);
+          ctx.quadraticCurveTo(cx - 12, baseY - h * 0.5, cx + 4, baseY - h + 10);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#6ec452';
+          ctx.lineWidth = 10;
+          ctx.beginPath();
+          ctx.moveTo(cx, baseY - 4);
+          ctx.quadraticCurveTo(cx - 12, baseY - h * 0.5, cx + 4, baseY - h + 10);
+          ctx.stroke();
+
+          // Serpent head + fangs + forked tongue
+          const hx = cx + 4;
+          const hy = baseY - h + 10;
+          polygon(ctx, '#8be063', [[hx - 12, hy + 4], [hx + 12, hy], [hx + 4, hy - 12], [hx - 10, hy - 8]], '#142616', 2);
+          circle(ctx, '#ffe052', hx - 3, hy - 4, 2.6);
+          ctx.strokeStyle = '#ff4a68';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(hx - 11, hy);
+          ctx.lineTo(hx - 20, hy - 3);
+          ctx.lineTo(hx - 25, hy - 7);
+          ctx.moveTo(hx - 20, hy - 3);
+          ctx.lineTo(hx - 25, hy + 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        continue;
+      }
+
+      if (trap.kind === 'hand') {
+        // Underworld fissure
+        box(ctx, '#2a1226', x - 4, baseY - 5, w + 8, 7);
+        box(ctx, warning || active ? '#e663ff' : '#7a3573', x, baseY - 4, w, 3);
+        if (warning) {
+          box(ctx, '#f29eff', x, baseY - 10, w * st.progress, 3.5);
+        }
+        if (active) {
+          // Skeletal forearm & grasping hand
+          box(ctx, '#1b0f1f', cx - 7, baseY - h + 18, 14, Math.max(4, h - 18));
+          box(ctx, '#dcd1e8', cx - 5, baseY - h + 18, 10, Math.max(4, h - 18));
+          const hy = baseY - h + 18;
+          circle(ctx, '#ede4f7', cx, hy, 11, '#1b0f1f', 2);
+          for (const fx of [-10, -4, 3, 9]) {
+            polygon(ctx, '#f7f0ff', [[cx + fx - 2, hy - 4], [cx + fx + 2, hy - 4], [cx + fx * 1.15, hy - 20]], '#1b0f1f', 1.6);
+          }
+        }
+        continue;
+      }
+
+      // Default: Carnivorous Plant (chomp)
       box(ctx, '#265c3b', cx - 5, baseY - h + 10, 10, Math.max(4, h - 10));
       polygon(ctx, '#387d4c', [[x - 4, baseY], [cx, baseY - 10], [x + w + 4, baseY]], '#132418', 1.8);
-
-      // Jaws
       const headY = baseY - h + 12;
       const jawOpen = st.ext;
-      const jitter = warning ? Math.sin(tick * 2.5) * 2.5 : 0;
       ctx.save();
       ctx.translate(cx + jitter, headY);
       circle(ctx, active ? '#cf4362' : warning ? '#c46c56' : '#589e5c', 0, 0, 14 + jawOpen * 4, '#18101c', 2.2);
       if (active) {
-        // Open mouth & cream fangs
         circle(ctx, '#471225', 0, -2, 10);
         for (let t = -8; t <= 8; t += 5) {
           polygon(ctx, '#fff4d4', [[t - 2, -10], [t + 2, -10], [t, -3]]);
@@ -685,7 +1203,6 @@ function course(ctx, stage, run, camera, tick, time) {
       const x = trap.x - camera;
       const w = trap.width;
       const baseY = F - (trap.baseY ?? 0);
-      // Volcanic vent
       box(ctx, '#3b1e28', x - 4, baseY - 6, w + 8, 8);
       box(ctx, warning || active ? '#ff9d47' : '#85403d', x, baseY - 6, w, 4);
 
@@ -704,7 +1221,6 @@ function course(ctx, stage, run, camera, tick, time) {
         grad.addColorStop(0.45, '#ff8b38');
         grad.addColorStop(1, '#d63333');
         box(ctx, grad, x + 2, baseY - h, w - 4, h);
-        // Flickering flame tip
         const sway = Math.sin(time * 24) * 5;
         polygon(ctx, '#ffe58c', [[x + 2, baseY - h + 6], [x + w / 2 + sway, baseY - h - 14], [x + w - 2, baseY - h + 6]]);
         box(ctx, '#fffbe0aa', x + w * 0.3, baseY - h + 8, w * 0.4, Math.max(0, h - 8));
@@ -712,7 +1228,7 @@ function course(ctx, stage, run, camera, tick, time) {
       continue;
     }
 
-    // Existing & Enhanced Static/Periodic Traps (roof, blade, spike, pulse, low, wall)
+    // Static / Periodic Traps (roof, blade, spike, pulse, low, wall)
     const r = active ?? st.moved ?? trap;
     const x = r.x - camera;
     const y = F - r.top;
@@ -739,9 +1255,7 @@ function course(ctx, stage, run, camera, tick, time) {
     if (overhead && !active) {
       box(ctx, '#655266', x, y - 5, w, 9);
       box(ctx, warning ? '#ffca79' : '#947a8d', x, y, w, 3);
-      if (warning) {
-        box(ctx, '#ffdf8c', x, y + 6, w * st.progress, 3);
-      }
+      if (warning) box(ctx, '#ffdf8c', x, y + 6, w * st.progress, 3);
       continue;
     }
 
@@ -797,7 +1311,6 @@ function course(ctx, stage, run, camera, tick, time) {
       box(ctx, '#f7bf90', x, y, w, 4);
       polygon(ctx, '#5c4858', [[x + 3, y + h - 3], [x + w - 4, y + 4], [x + w - 4, y + h - 3]]);
     } else {
-      // Elevated Step Wall — bright readable ledge highlight & takeoff chevron (Section 33)
       box(ctx, '#fff6cc', x - 3, y - 2, 5, h + 3);
       box(ctx, '#fff6cc', x - 3, y - 2, w + 6, 4);
       for (let i = 5; i < h - 2; i += 7) box(ctx, '#eeaf79', x + 3, y + i, w - 3, 3);
@@ -806,7 +1319,7 @@ function course(ctx, stage, run, camera, tick, time) {
   }
 
   // 6. Spawner Telegraphs & Active Projectiles
-  drawSpawnerTelegraphs(ctx, stage, camera, tick, time);
+  drawSpawnerTelegraphs(ctx, stage, run, camera, tick, time);
   drawProjectiles(ctx, stage, run, camera, time);
 
   // 7. Exit Arch
@@ -838,12 +1351,24 @@ function paintActor(ctx, body, camera, time, tick, deadCount) {
   ctx.translate(x, y);
   if (isGhost) {
     ctx.globalAlpha = 0.58;
-    // Spectral mist underneath recovering enemy
     for (let i = 0; i < 3; i++) {
       const mx = Math.sin(time * 12 + i * 2) * 9;
       const my = -4 + i * 4;
       circle(ctx, '#a6f0ff88', mx, my, 6 - i);
     }
+  }
+
+  // Subtle zone feedback aura under actor feet
+  if (body.zoneEffect === 'quicksand') {
+    ctx.fillStyle = '#d9a45288';
+    ctx.fillRect(-10, -4, 20, 5);
+  } else if (body.zoneEffect === 'wind') {
+    ctx.strokeStyle = '#c8f2ffaa';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(12, -22);
+    ctx.lineTo(24, -22);
+    ctx.stroke();
   }
 
   if (!paintAsset(ctx, assets.actors[body.id]?.[settle > 0.2 ? 'land' : state], 0, 0, 42, 52, time)) {
@@ -918,7 +1443,6 @@ function paintActor(ctx, body, camera, time, tick, deadCount) {
     }
   }
 
-  // Red flash ring on hit
   if (isHurt) {
     ctx.globalAlpha = 0.72;
     ctx.strokeStyle = '#ff5c72';
@@ -929,7 +1453,6 @@ function paintActor(ctx, body, camera, time, tick, deadCount) {
   }
   ctx.restore();
 
-  // HP Hearts overhead for living dead enemies (Section 04 & 30)
   if (!body.isHero && body.maxHp > 0) {
     const compact = deadCount >= 6;
     const heartSize = compact ? 7.2 : 8.8;
@@ -945,16 +1468,34 @@ function paintActor(ctx, body, camera, time, tick, deadCount) {
 function drawEffects(ctx, camera, now, effects) {
   for (const e of effects) {
     const age = now - e.at;
-    const maxAge = e.type === 'curse' ? 0.24 : e.type === 'corpse' ? 0.78 : e.type === 'heartBreak' ? 0.56 : 0.55;
+    const maxAge = e.type === 'curse' ? 0.24 : e.type === 'corpse' ? 0.78 : e.type === 'heartBreak' ? 0.56 : e.type === 'explosion' ? 0.44 : 0.55;
     if (age < 0 || age > maxAge) continue;
 
     ctx.save();
     const px = e.x - camera;
     const py = F - e.y - 19;
 
+    if (e.type === 'explosion') {
+      const p = age / maxAge;
+      const r = (e.radius ?? 78) * (0.35 + p * 0.95);
+      ctx.globalAlpha = Math.max(0, 1 - p);
+      ctx.strokeStyle = '#ffe588';
+      ctx.lineWidth = 4 * (1 - p) + 1;
+      ctx.beginPath();
+      ctx.arc(px, F - e.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 14; i++) {
+        const a = i * (Math.PI * 2 / 14) + p * 0.5;
+        const d = r * (0.45 + (i % 3) * 0.25);
+        circle(ctx, i % 2 ? '#ff7b38' : '#fff0a0', px + Math.cos(a) * d, F - e.y + Math.sin(a) * d, 5 * (1 - p) + 1.5);
+      }
+      ctx.restore();
+      continue;
+    }
+
     if (e.type === 'curse') {
       ctx.globalAlpha = Math.max(0, 1 - age / 0.24);
-      ctx.strokeStyle = '#cfa5ff';
+      ctx.strokeStyle = e.color || '#cfa5ff';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.ellipse(px, py + 13, 7 + age * 62, 3 + age * 25, 0, 0, Math.PI * 2);
@@ -969,7 +1510,6 @@ function drawEffects(ctx, camera, now, effects) {
       const topY = F - e.y - 54;
       const spread = age * 46;
       const fall = age * age * 140;
-      // Split broken heart halves
       for (const side of [-1, 1]) {
         ctx.save();
         ctx.translate(px + side * (4 + spread), topY - age * 22 + fall);
@@ -977,7 +1517,6 @@ function drawEffects(ctx, camera, now, effects) {
         polygon(ctx, '#ff4d6d', [[0, -5], [side * 6, -3], [side * 4, 4], [0, 6]], '#1a0c16', 1.4);
         ctx.restore();
       }
-      // Impact ring & -1 label
       ctx.strokeStyle = '#ffd1dc';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -994,7 +1533,6 @@ function drawEffects(ctx, camera, now, effects) {
     if (e.type === 'corpse') {
       const alpha = Math.max(0, 1 - Math.max(0, age - 0.35) / 0.43);
       ctx.globalAlpha = alpha;
-      // Knockback arc + cartoon tumble spin + pop scale (Section 08)
       const dx = -age * 165;
       const dy = -age * 210 + age * age * 460;
       const scale = age < 0.12 ? 1 + age * 2.4 : Math.max(0.55, 1.28 - age * 0.75);
@@ -1003,7 +1541,6 @@ function drawEffects(ctx, camera, now, effects) {
       ctx.scale(scale, scale);
 
       if (!paintAsset(ctx, assets.actors[e.actorId]?.defeat, -20, -24, 42, 48, age)) {
-        // Cartoon knockback silhouette with X-eyes!
         circle(ctx, e.color || '#ffe4b5', 0, -6, 11, '#180f1c', 2.4);
         polygon(ctx, '#3e2d47', [[-9, 4], [9, 4], [12, 18], [-12, 18]], '#180f1c', 2);
         ctx.strokeStyle = '#180f1c';
