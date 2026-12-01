@@ -1,5 +1,5 @@
-import { STAGES, PHYSICS } from '../stages.js?v=20261202-3';
-import { advance, start } from '../engine.js?v=20261202-3';
+import { STAGES, PHYSICS } from '../stages.js?v=20261202-4';
+import { advance, start } from '../engine.js?v=20261202-4';
 
 function simulate(stage, jumpTicks) {
   const run = start(stage);
@@ -65,7 +65,7 @@ function measureTolerance(stage, jumpTicks) {
   return results;
 }
 
-console.log('=== PROJECT GRIM Ver.3.0 FULL VERIFICATION ===\n');
+console.log('=== PROJECT GRIM Ver.4.0 VERIFICATION (ST1 REDESIGN + ST2-8 REGRESSION) ===\n');
 
 let allCleared = true;
 let allSurvivalLeftDead = true;
@@ -99,61 +99,51 @@ for (const stage of STAGES) {
   console.log(`  No-jump: ${noJumpRun.outcome}(${noJumpRun.cause}@${(noJumpRun.tick / 120).toFixed(2)}s) | Mash: ${mashRun.outcome}(${mashRun.cause}@${(mashRun.tick / 120).toFixed(2)}s) | Rhythm: ${rhythmRun.outcome}(${rhythmRun.cause}@${(rhythmRun.tick / 120).toFixed(2)}s)`);
 }
 
-console.log('\n=== CONCRETE GAMEPLAY DILEMMA PROOFS ===');
+console.log('\n=== STAGE 1 Ver.4.0 DEEP GAMEPLAY PROOFS ===');
+const st1 = STAGES[0];
+const sim1 = secs => simulate(st1, secs.map(s => Math.round(s * PHYSICS.hz)));
 
-// Proof 1: Early vs Late jump on ST1 rolling boulder (4.75s)
+// 1) Survival-only band sweep (0.12s .. 0.36s natural human lead)
+let sweepAllFailedRemaining = true;
+for (const lead of [0.12, 0.16, 0.20, 0.24, 0.28, 0.32, 0.36]) {
+  const { run } = sim1([5.10 - lead, 16.05 - lead, 17.75 - Math.min(lead, 0.14), 19.95 - lead]);
+  if (!(run.outcome === 'failed' && run.cause === 'remaining' && run.remainingHp > 0)) {
+    sweepAllFailedRemaining = false;
+  }
+}
+console.log(`1) ST1 Survival-only sweep (lead 0.12s..0.36s): allLeftPharaohAlive=${sweepAllFailedRemaining}`);
+
+// 2) Early vs Late boulder split-fate (Beat 2 @ 5.10s)
 {
-  const st1 = STAGES[0];
-  const early = simulate(st1, [Math.round(4.37 * 120)]);
-  const late = simulate(st1, [Math.round(4.61 * 120)]);
-  const earlyPharaohHits = early.run.log.hits.filter(h => h.tick < 720 && h.cause === 'boulder').length;
-  const latePharaohHits = late.run.log.hits.filter(h => h.tick < 720 && h.cause === 'boulder').length;
-  console.log(`1) ST1 Boulder (4.75s) Early vs Late jump:`);
-  console.log(`   - Early jump (4.37s): Grim survives boulder; boulder hits dead = ${earlyPharaohHits} (Pharaoh damaged)`);
-  console.log(`   - Late jump  (4.61s): Grim survives boulder; boulder hits dead = ${latePharaohHits} (survival jump rescues Pharaoh!)`);
+  const early = sim1([4.72]);
+  const late = sim1([4.94]);
+  const eHits = early.run.log.hits.filter(h => h.tick < 720).map(h => h.actorName);
+  const lHits = late.run.log.hits.filter(h => h.tick < 720).map(h => h.actorName);
+  console.log(`2) ST1 Beat2 Boulder (5.10s) Split-Fate: Early(4.72s) hits=[${eHits.join(', ')}] (Pharaoh clears!) | Late(4.94s) hits=[${lHits.join(', ') || 'none'}]`);
 }
 
-// Proof 2: Offensive jump kills Grim (Veto) on ST1 (9.55s) and ST3 (10.05s)
+// 3) Hold vs Jump collapsing floor + Pharaoh Ghost Recovery (Beat 3 @ 8.05s)
 {
-  const st1 = STAGES[0];
-  const baseCues = st1.cues.map(c => c.tick);
-  const vetoJump = simulate(st1, [...baseCues, Math.round(9.55 * 120)]);
-  console.log(`2) ST1 Veto (9.55s): Jumping to snipe dead under ceiling -> outcome=${vetoJump.run.outcome}, cause=${vetoJump.run.cause} @ ${(vetoJump.run.tick / 120).toFixed(2)}s`);
-
-  const st3 = STAGES[2];
-  const st3Cues = st3.cues.map(c => c.tick);
-  const st3Veto = simulate(st3, [...st3Cues, Math.round(9.95 * 120)]);
-  console.log(`   ST3 High Axe Veto (9.95s): Jumping to snipe knights under blade -> outcome=${st3Veto.run.outcome}, cause=${st3Veto.run.cause} @ ${(st3Veto.run.tick / 120).toFixed(2)}s`);
+  const hold = sim1([4.94, 15.87, 17.65, 19.77, 21.85]);
+  const jumpOver = sim1([4.94, 7.96, 15.87, 17.65, 19.77]);
+  console.log(`3) ST1 Beat3 Collapse (8.05s): Hold -> ghost=${hold.ghostEvents}/rec=${hold.recoverEvents}, outcome=${hold.run.outcome} | JumpOver(7.96s) -> rem=${jumpOver.run.remaining} (HP ${jumpOver.run.remainingHp})`);
 }
 
-// Proof 3: NOT jumping damages dead (Collapsing floor on ST4 at 5.55s)
+// 4) Veto dilemmas (Beat 4 High Arrow @ 11.00s & Beat 5 Spinning Blade @ 13.70s)
 {
-  const st4 = STAGES[3];
-  const holdRun = simulate(st4, [Math.round(2.26 * 120)]);
-  const jumpOver = simulate(st4, [Math.round(2.26 * 120), Math.round(5.45 * 120)]);
-  const holdPitHits = holdRun.run.log.hits.filter(h => h.tick >= 660 && h.tick <= 900 && h.cause === 'pit').length;
-  const jumpPitHits = jumpOver.run.log.hits.filter(h => h.tick >= 660 && h.tick <= 900 && h.cause === 'pit').length;
-  console.log(`3) ST4 Collapsing Deck (5.55s) Hold vs Jump:`);
-  console.log(`   - Do NOT jump (run across deck): deck collapses, pit hits on dead = ${holdPitHits}`);
-  console.log(`   - Jump over deck (5.45s): deck stays intact, pit hits on dead = ${jumpPitHits} (jumping saves the dead!)`);
+  const vArrow = sim1([4.94, 10.76]);
+  const vBlade = sim1([4.94, 13.70]);
+  console.log(`4) ST1 Vetoes: Beat4(10.76s) -> ${vArrow.run.outcome}(${vArrow.run.cause}@${(vArrow.run.tick / 120).toFixed(2)}s) | Beat5(13.70s) -> ${vBlade.run.outcome}(${vBlade.run.cause}@${(vBlade.run.tick / 120).toFixed(2)}s)`);
 }
 
-// Proof 4: Single jump splits fate on ST2 (4.85s poison arrow + front roof)
+// 5) Multiple non-memorization winning routes
 {
-  const st2 = STAGES[1];
-  const r = simulate(st2, [Math.round(4.53 * 120)]);
-  const hitsAt48 = r.run.log.hits.filter(h => h.tick >= 520 && h.tick <= 700);
-  console.log(`4) ST2 Split-Fate Jump (4.53s): Single jump causes: ${hitsAt48.map(h => `${h.actorName}:${h.cause}`).join(', ')} while Grim clears safely`);
+  const rA = sim1([2.20, 4.92, 15.87, 17.65, 19.77]);
+  const rB = sim1([4.92, 15.87, 17.65, 19.77, 21.85]);
+  const rC = sim1([4.92, 15.87, 17.65, 19.51]);
+  const rD = sim1([2.20, 4.68, 7.96, 15.87, 17.65, 19.77, 21.85]);
+  console.log(`5) ST1 Multi-Route Clears: A(open)=${rA.run.outcome} | B(close)=${rB.run.outcome} | C(earlyBoulderRoof)=${rC.run.outcome} | D(jumpCollapse+snipe)=${rD.run.outcome}`);
 }
 
-// Proof 5: Pit Ghost Recovery verification on ST4 Captain (HP 2 -> falls into collapsed deck -> recovers with HP 1)
-{
-  const st4 = STAGES[3];
-  const baseCues = st4.cues.map(c => c.tick);
-  const res = simulate(st4, baseCues);
-  const capHits = res.run.log.hits.filter(h => h.actorName === '骸骨船長');
-  console.log(`5) ST4 Captain (HP 2) Pit Ghost Recovery: ghostEvents=${res.ghostEvents}, recoverEvents=${res.recoverEvents}, hits=[${capHits.map(h => `${h.cause}@${(h.tick/120).toFixed(2)}s(remHP:${h.remainingHp})`).join(' -> ')}]`);
-}
-
-console.log(`\nSUMMARY: allCleared=${allCleared} | allSurvivalLeftDead=${allSurvivalLeftDead}`);
-if (!allCleared) process.exitCode = 1;
+console.log(`\nSUMMARY: allCleared=${allCleared} | allSurvivalLeftDead=${allSurvivalLeftDead} | st1SweepSafe=${sweepAllFailedRemaining}`);
+if (!allCleared || !sweepAllFailedRemaining) process.exitCode = 1;

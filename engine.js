@@ -1,4 +1,4 @@
-import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261202-3';
+import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261202-4';
 
 export const STEP = 1 / PHYSICS.hz;
 const HALF = BODY.width / 2;

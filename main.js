@@ -1,11 +1,11 @@
-import { STAGES } from './stages.js?v=20261202-3';
-import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261202-3';
-import { draw, VIEW } from './render.js?v=20261202-3';
-import { ui } from './strings.js?v=20261202-3';
-import { readProgress, remember, rememberCurrent } from './progress.js?v=20261202-3';
-import { Sound } from './sound.js?v=20261202-3';
-import { bindInput } from './input.js?v=20261202-3';
-import { assets } from './assets.js?v=20261202-3';
+import { STAGES } from './stages.js?v=20261202-4';
+import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261202-4';
+import { draw, VIEW } from './render.js?v=20261202-4';
+import { ui } from './strings.js?v=20261202-4';
+import { readProgress, remember, rememberCurrent } from './progress.js?v=20261202-4';
+import { Sound } from './sound.js?v=20261202-4';
+import { bindInput } from './input.js?v=20261202-4';
+import { assets } from './assets.js?v=20261202-4';
 
 const $ = id => document.getElementById(id);
 const canvas = $('world');

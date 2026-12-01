@@ -1,6 +1,7 @@
 export const ui = {
+  version: 'Ver.4.0',
   title: 'PROJECT GRIM',
-  genre: 'ワンボタン・パズルアクション',
+  genre: 'ワンボタン・パズルアクション / Ver.4.0',
   hook: '跳べば、死者も跳ぶ。\n多彩な罠と耐久力を見極め、死者を全員撃退して逃げ切れ。',
   start: 'ゲームを始める',
   resume: '続きから始める',

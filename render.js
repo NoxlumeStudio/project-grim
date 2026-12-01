@@ -1,6 +1,6 @@
-import { PHYSICS } from './stages.js?v=20261202-3';
-import { trapState, spawnerTelegraph, groundAt } from './engine.js?v=20261202-3';
-import { assets, paintAsset } from './assets.js?v=20261202-3';
+import { PHYSICS } from './stages.js?v=20261202-4';
+import { trapState, spawnerTelegraph, groundAt } from './engine.js?v=20261202-4';
+import { assets, paintAsset } from './assets.js?v=20261202-4';
 
 export const VIEW = { width: 1120, height: 520, floor: 400 };
 const { width: W, height: H, floor: F } = VIEW;

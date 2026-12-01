@@ -1,4 +1,4 @@
-import { assets } from './assets.js?v=20261202-3';
+import { assets } from './assets.js?v=20261202-4';
 
 const tones = {
   jump: [290, 485, 0.10, 'triangle'],
