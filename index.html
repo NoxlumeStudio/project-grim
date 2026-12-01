@@ -7,13 +7,25 @@
   <meta name="description" content="死者も、同じボタンで跳ぶ。Nox Lume Studioのワンボタン・パズルアクション。">
   <link rel="icon" href="data:,">
   <title>PROJECT GRIM</title>
-  <link rel="stylesheet" href="./style.css?v=20261203-1">
+  <link rel="stylesheet" href="./style.css?v=20261204-1">
 </head>
 <body>
   <main class="game" id="game" aria-label="PROJECT GRIM">
     <header class="masthead">
-      <span class="studio"><i></i> NOX LUME STUDIO · Ver.5.0</span>
+      <span class="studio"><i></i> NOX LUME STUDIO · Ver.5.1</span>
       <span id="header-status">ワンボタン・パズルアクション</span>
+      <div class="audio-bar" data-ui-control="true" aria-label="サウンド・演出設定">
+        <button id="toggle-mute" class="mini-btn" type="button" data-ui-control="true" title="ミュート切替">🔊</button>
+        <label class="vol-wrap" title="BGM音量">
+          <span>BGM</span>
+          <input id="vol-bgm" type="range" min="0" max="100" value="72" data-ui-control="true" aria-label="BGM音量">
+        </label>
+        <label class="vol-wrap" title="効果音音量">
+          <span>SE</span>
+          <input id="vol-sfx" type="range" min="0" max="100" value="85" data-ui-control="true" aria-label="効果音音量">
+        </label>
+        <button id="toggle-shake" class="mini-btn" type="button" data-ui-control="true" title="画面揺れ切替">揺れON</button>
+      </div>
     </header>
     <div class="screen" id="screen">
       <canvas id="world" width="1120" height="520" aria-label="グリムと死者が走るコース"></canvas>
@@ -47,6 +59,6 @@
       <span class="rotate">横向きにするとコースが見やすくなります</span>
     </footer>
   </main>
-  <script type="module" src="./main.js?v=20261203-1"></script>
+  <script type="module" src="./main.js?v=20261204-1"></script>
 </body>
 </html>

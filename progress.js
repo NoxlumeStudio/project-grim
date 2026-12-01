@@ -1,5 +1,41 @@
 const KEY = 'nox-lume.project-grim.progress.v2';
 const LEGACY_KEY = 'nox-lume.project-grim.progress.v1';
+const SETTINGS_KEY = 'nox-lume.project-grim.settings.v1';
+
+export const DEFAULT_SETTINGS = {
+  bgmVolume: 0.65,
+  sfxVolume: 0.85,
+  muted: false,
+  shake: true,
+};
+
+export function readSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    const parsed = JSON.parse(raw);
+    const clamp01 = (v, fb) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fb);
+    return {
+      bgmVolume: clamp01(parsed?.bgmVolume, DEFAULT_SETTINGS.bgmVolume),
+      sfxVolume: clamp01(parsed?.sfxVolume, DEFAULT_SETTINGS.sfxVolume),
+      muted: typeof parsed?.muted === 'boolean' ? parsed.muted : DEFAULT_SETTINGS.muted,
+      shake: typeof parsed?.shake === 'boolean' ? parsed.shake : DEFAULT_SETTINGS.shake,
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function saveSettings(settings) {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      bgmVolume: settings.bgmVolume,
+      sfxVolume: settings.sfxVolume,
+      muted: settings.muted,
+      shake: settings.shake,
+    }));
+  } catch { /* settings remain active for current session */ }
+}
 
 export function readProgress(count) {
   let data;

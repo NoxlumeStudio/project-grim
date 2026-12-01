@@ -1,17 +1,19 @@
-import { STAGES } from './stages.js?v=20261203-1';
-import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261203-1';
-import { draw, VIEW } from './render.js?v=20261203-1';
-import { ui } from './strings.js?v=20261203-1';
-import { readProgress, remember, rememberCurrent } from './progress.js?v=20261203-1';
-import { Sound } from './sound.js?v=20261203-1';
-import { bindInput } from './input.js?v=20261203-1';
-import { assets } from './assets.js?v=20261203-1';
+import { STAGES } from './stages.js?v=20261204-1';
+import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261204-1';
+import { draw, VIEW } from './render.js?v=20261204-1';
+import { ui } from './strings.js?v=20261204-1';
+import { readProgress, remember, rememberCurrent, readSettings, saveSettings } from './progress.js?v=20261204-1';
+import { Sound } from './sound.js?v=20261204-1';
+import { bindInput } from './input.js?v=20261204-1';
+import { assets } from './assets.js?v=20261204-1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('world');
 const ctx = canvas.getContext('2d');
 const audio = new Sound();
 const progress = readProgress(STAGES.length);
+const settings = readSettings();
+audio.applySettings(settings);
 
 let index = progress.current;
 let stage = STAGES[index];
@@ -29,8 +31,81 @@ const RETRY_DELAY = 0.65;
 let retryAt = 0;
 let pressUntil = 0;
 let landedUntil = 0;
+let shakePower = 0;
+let shakeUntil = 0;
 
 document.title = ui.title;
+
+function triggerShake(power, duration = 0.14) {
+  if (!settings.shake) return;
+  if (power >= shakePower || now >= shakeUntil) {
+    shakePower = Math.min(4.5, power);
+    shakeUntil = now + duration;
+  }
+}
+
+function bindSettingsControls() {
+  const muteBtn = $('toggle-mute');
+  const bgmInput = $('vol-bgm');
+  const sfxInput = $('vol-sfx');
+  const shakeBtn = $('toggle-shake');
+
+  const syncUi = () => {
+    if (muteBtn) {
+      muteBtn.textContent = settings.muted ? '🔇' : '🔊';
+      muteBtn.dataset.off = String(settings.muted);
+    }
+    if (bgmInput) bgmInput.value = String(Math.round(settings.bgmVolume * 100));
+    if (sfxInput) sfxInput.value = String(Math.round(settings.sfxVolume * 100));
+    if (shakeBtn) {
+      shakeBtn.textContent = settings.shake ? '揺れON' : '揺れOFF';
+      shakeBtn.dataset.off = String(!settings.shake);
+    }
+  };
+  syncUi();
+
+  muteBtn?.addEventListener('click', e => {
+    e.stopPropagation();
+    audio.unlock();
+    settings.muted = !settings.muted;
+    audio.applySettings(settings);
+    saveSettings(settings);
+    syncUi();
+    muteBtn.blur();
+  });
+
+  bgmInput?.addEventListener('input', () => {
+    audio.unlock();
+    settings.bgmVolume = Number(bgmInput.value) / 100;
+    if (settings.muted && settings.bgmVolume > 0) settings.muted = false;
+    audio.applySettings(settings);
+    saveSettings(settings);
+    syncUi();
+  });
+  bgmInput?.addEventListener('change', () => bgmInput.blur());
+
+  sfxInput?.addEventListener('input', () => {
+    audio.unlock();
+    settings.sfxVolume = Number(sfxInput.value) / 100;
+    if (settings.muted && settings.sfxVolume > 0) settings.muted = false;
+    audio.applySettings(settings);
+    saveSettings(settings);
+    syncUi();
+  });
+  sfxInput?.addEventListener('change', () => {
+    audio.play('switch');
+    sfxInput.blur();
+  });
+
+  shakeBtn?.addEventListener('click', e => {
+    e.stopPropagation();
+    settings.shake = !settings.shake;
+    if (!settings.shake) shakePower = 0;
+    saveSettings(settings);
+    syncUi();
+    shakeBtn.blur();
+  });
+}
 
 function renderStageSelect() {
   const wrap = $('stage-select');
@@ -54,6 +129,7 @@ function renderStageSelect() {
       index = i;
       stage = STAGES[index];
       rememberCurrent(progress, index, STAGES.length);
+      btn.blur();
       title();
     });
     wrap.appendChild(btn);
@@ -83,6 +159,7 @@ function title() {
   run = undefined;
   effects = [];
   queued = false;
+  shakePower = 0;
   $('header-status').textContent = ui.genre;
   const complete = progress.cleared.length === STAGES.length;
   const resumeLine = index > 0 ? '\n' + ui.resumeAt(index, STAGES[index].name) : '';
@@ -109,6 +186,8 @@ function play() {
   effects = [];
   combo = 0;
   comboUntil = 0;
+  shakePower = 0;
+  shakeUntil = 0;
   retryAt = pressUntil = landedUntil = 0;
   $('jump').removeAttribute('data-press');
   $('jump-status').textContent = '';
@@ -122,6 +201,7 @@ function play() {
   $('stage-index').textContent = ui.stage(index);
   $('stage-name').textContent = stage.name;
   $('header-status').textContent = ui.loot(stage.loot);
+  audio.setMusicState({ progressPct: 0, dangerNear: false, remaining: run.remaining, closestGap: run.closestGap });
   audio.music(stage.bgm ?? stage.theme);
   syncHud();
 }
@@ -171,6 +251,7 @@ function finish() {
 
   if (run.outcome === 'failed') {
     audio.play('death');
+    triggerShake(3.8, 0.20);
     retryAt = performance.now() / 1000 + RETRY_DELAY;
     const summary = summarizeFailure(run);
     panel(
@@ -189,6 +270,28 @@ function finish() {
     panel('ending', '全８ステージクリア', ui.ending, ui.epilogue, ui.back);
   } else {
     panel('cleared', ui.stage(index) + ' / ' + result, ui.clear, ui.loot(stage.loot), ui.next);
+  }
+}
+
+function telegraphSoundFor(style, motion) {
+  if (motion === 'drop') return 'warn_drop';
+  if (motion === 'boomerang' || style === 'boomerang') return 'warn_boomerang';
+  if (style === 'boulder' || style === 'barrel' || style === 'snowball') return 'warn_boulder';
+  if (style === 'cannonball' || style === 'ironBall' || style === 'lavaBall' || style === 'skull') return 'warn_cannon';
+  if (style === 'ghostSwarm') return 'warn_ghost';
+  return 'warn_arrow';
+}
+
+function trapWarnSoundFor(kind) {
+  switch (kind) {
+    case 'mimic': return 'warn_mimic';
+    case 'snake':
+    case 'chomp': return 'warn_snake';
+    case 'hand': return 'warn_hand';
+    case 'geyser': return 'warn_geyser';
+    case 'flame': return 'warn_flame';
+    case 'press': return 'warn_press';
+    default: return 'warn_arrow';
   }
 }
 
@@ -220,6 +323,12 @@ function tick() {
         effects.push({ type: 'defeat', x: actor.x, y: actor.y, color: actor.color, at: now });
         effects.push({ type: 'corpse', x: actor.x, y: actor.y, color: actor.color, actorId: actor.id, at: now });
         defeated++;
+        break;
+      }
+      case 'allDefeated': {
+        effects.push({ type: 'allDefeated', x: run.hero.x, y: run.hero.y, text: ui.allDefeated, at: now });
+        audio.play('allDefeated');
+        triggerShake(2.6, 0.16);
         break;
       }
       case 'death': {
@@ -257,6 +366,7 @@ function tick() {
       case 'domino': {
         effects.push({ type: 'defeat', x: event.domino.x, y: event.domino.level + 24, color: '#d6be9c', at: now });
         audio.play('domino');
+        triggerShake(2.2, 0.11);
         break;
       }
       case 'explosion': {
@@ -268,7 +378,34 @@ function tick() {
           radius: b.blastRadius ?? 78,
           at: now,
         });
-        audio.play('explosion');
+        audio.play(event.source === 'chainBarrel' ? 'chain_explosion' : 'explosion');
+        triggerShake(event.source === 'chainBarrel' ? 4.2 : 3.2, 0.18);
+        break;
+      }
+      case 'chain': {
+        effects.push({
+          type: 'chain',
+          x: event.x,
+          y: event.y,
+          text: ui.chainLabel(event.chainType),
+          at: now,
+        });
+        audio.play('chain_bonus');
+        break;
+      }
+      case 'telegraph': {
+        audio.play(telegraphSoundFor(event.style, event.motion));
+        break;
+      }
+      case 'trapWarn': {
+        audio.play(trapWarnSoundFor(event.kind));
+        break;
+      }
+      case 'zoneEnter': {
+        if (event.kind === 'conveyor') audio.play(event.dir > 0 ? 'zone_conveyor_fast' : 'zone_conveyor_slow');
+        else if (event.kind === 'quicksand') audio.play('zone_quicksand');
+        else if (event.kind === 'iceSlip') audio.play('zone_ice');
+        else if (event.kind === 'wind') audio.play('zone_wind');
         break;
       }
       case 'ghost': {
@@ -285,9 +422,10 @@ function tick() {
         break;
       case 'collapse':
         audio.play('collapse');
+        triggerShake(2.0, 0.12);
         break;
       case 'bounce':
-        if (Math.abs(event.projectile.x - run.hero.x) < 420) audio.play('bounce');
+        if (Math.abs(event.projectile.x - run.hero.x) < 440) audio.play('bounce');
         break;
       case 'shatter':
         effects.push({
@@ -304,13 +442,15 @@ function tick() {
   if (defeated) {
     combo = (now < comboUntil && comboType === 'defeat' ? combo : 0) + defeated;
     comboType = 'defeat';
-    comboUntil = now + 0.85;
-    audio.play('defeat');
+    comboUntil = now + 0.90;
+    audio.play(combo >= 2 ? 'multi_defeat' : 'defeat');
+    triggerShake(combo >= 2 ? 3.2 : 2.1, 0.13);
   } else if (damaged) {
     combo = (now < comboUntil && comboType === 'hit' ? combo : 0) + damaged;
     comboType = 'hit';
     comboUntil = now + 0.72;
     audio.play('hurt');
+    triggerShake(1.4, 0.08);
   }
 
   if (
@@ -323,6 +463,20 @@ function tick() {
   ) {
     audio.play('pulse');
   }
+
+  // Update dynamic BGM intensity & dead pursuit ambience
+  const progressPct = Math.min(100, Math.max(0, (run.hero.x / stage.goal) * 100));
+  audio.setMusicState({
+    progressPct,
+    dangerNear: run.dangerNear,
+    remaining: run.remaining,
+    closestGap: run.closestGap,
+  });
+  audio.stepPursuit({
+    remaining: run.remaining,
+    closestGap: run.closestGap,
+    theme: stage.theme,
+  });
 
   if (run.outcome !== 'running') finish();
 }
@@ -356,8 +510,32 @@ function frame(ms) {
     $('action').textContent = ui.retry;
   }
 
-  effects = effects.filter(e => now - e.at < (e.type === 'corpse' ? 0.80 : e.type === 'curse' ? 0.24 : e.type === 'explosion' ? 0.45 : 0.60));
-  draw(ctx, stage, run, scene, now, effects);
+  let shake = null;
+  if (settings.shake && now < shakeUntil && shakePower > 0) {
+    const decay = Math.max(0, (shakeUntil - now) / 0.18);
+    const amp = shakePower * Math.min(1, decay);
+    shake = {
+      x: (Math.random() * 2 - 1) * amp,
+      y: (Math.random() * 2 - 1) * amp * 0.75,
+    };
+  }
+
+  effects = effects.filter(
+    e =>
+      now - e.at <
+      (e.type === 'allDefeated'
+        ? 1.25
+        : e.type === 'chain'
+          ? 0.85
+          : e.type === 'corpse'
+            ? 0.82
+            : e.type === 'curse'
+              ? 0.24
+              : e.type === 'explosion'
+                ? 0.45
+                : 0.60),
+  );
+  draw(ctx, stage, run, scene, now, effects, shake);
   requestAnimationFrame(frame);
 }
 
@@ -369,6 +547,7 @@ function resize() {
 }
 
 resize();
+bindSettingsControls();
 window.addEventListener('resize', resize);
 document.addEventListener('visibilitychange', () => {
   last = 0;

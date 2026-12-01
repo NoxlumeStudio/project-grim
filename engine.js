@@ -1,4 +1,4 @@
-import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261203-1';
+import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261204-1';
 
 export const STEP = 1 / PHYSICS.hz;
 const HALF = BODY.width / 2;
@@ -149,7 +149,7 @@ export function trapState(trap, tick, run = null) {
         cx,
         cy,
         angle,
-        cycleIndex: halfCycle,
+        cycleIndex: 0,
       };
       return { active: box, warning: false, progress: 0, angle, cx, cy };
     }
@@ -168,7 +168,7 @@ export function trapState(trap, tick, run = null) {
       }
       const halfCycle = Math.floor((tick + phase) / Math.max(1, period / 2));
       return {
-        active: { ...trap, orbs, theta, cycleIndex: halfCycle },
+        active: { ...trap, orbs, theta, cycleIndex: 0 },
         warning: false,
         progress: 0,
         theta,
@@ -188,7 +188,7 @@ export function trapState(trap, tick, run = null) {
         y: trap.y + dy,
         top: trap.top + dy,
         spin: (tick * (trap.spinSpeed ?? 0.09)) * (trap.dir ?? 1),
-        cycleIndex: Math.floor((tick + movePhase) / Math.max(1, movePeriod / 2)),
+        cycleIndex: 0,
       };
       return { active: moved, warning: false, progress: 0, moved };
     }
@@ -366,7 +366,10 @@ function createActor(info, x, uid, isHero = false) {
     lastGeyserTick: -100,
     lastSeesawLaunchTick: -100,
     zoneEffect: null,
+    zoneDir: 0,
+    prevZoneEffect: null,
     hitKeys: new Set(),
+    activeTrapIds: new Set(),
     passedKeys: new Set(),
     passedTraps: [],
   };
@@ -442,6 +445,10 @@ export function start(stage) {
     projectiles: [],
     springFlash: new Map(),
     brokenTargets: new Set(),
+    warnedKeys: new Set(),
+    allDefeatedEmitted: false,
+    closestGap: dead.length ? dead[0].gap : 999,
+    dangerNear: false,
     tick: 0,
     remaining: dead.length,
     remainingHp: totalHp,
@@ -554,6 +561,10 @@ function damageActor(run, body, cause, hazard, damageKey) {
     run.remaining--;
     recordHit(run, body, cause, hazard, true);
     run.events.push({ type: 'defeat', actor: body, cause, hazard, remainingHp: 0 });
+    if (run.remaining === 0 && !run.allDefeatedEmitted && run.dead.length > 0) {
+      run.allDefeatedEmitted = true;
+      run.events.push({ type: 'allDefeated', x: run.hero.x, y: run.hero.y });
+    }
   } else {
     recordHit(run, body, cause, hazard, false);
     run.events.push({ type: 'damage', actor: body, cause, hazard, remainingHp: body.hp });
@@ -581,7 +592,9 @@ function triggerDomino(run, dominoId, source = 'chain') {
   dom.fallTick = run.tick;
   run.events.push({ type: 'domino', domino: dom, source });
   if (source !== 'domino') {
-    run.log.chains.push({ tick: run.tick, type: `${source}->domino`, id: dominoId });
+    const chainType = `${source}->domino`;
+    run.log.chains.push({ tick: run.tick, type: chainType, id: dominoId });
+    run.events.push({ type: 'chain', chainType, x: dom.x + dom.width / 2, y: dom.level + dom.height * 0.7 });
   }
   return true;
 }
@@ -598,7 +611,11 @@ function detonateBarrel(run, barrel, delayTicks = 0, source = 'touch') {
   barrel.state = 'exploded';
   barrel.explodeTick = run.tick;
   run.events.push({ type: 'explosion', barrel, source });
-  run.log.chains.push({ tick: run.tick, type: `${source}->explosion`, id: barrel.id });
+  const chainType = `${source}->explosion`;
+  run.log.chains.push({ tick: run.tick, type: chainType, id: barrel.id });
+  if (source === 'chainBarrel' || source === 'cannonball' || source === 'domino' || source === 'switch') {
+    run.events.push({ type: 'chain', chainType, x: barrel.x + barrel.width / 2, y: barrel.y + barrel.height + 16 });
+  }
 
   // Chain-detonate nearby explosive barrels!
   const cx = barrel.x + barrel.width / 2;
@@ -678,9 +695,18 @@ function stepSpawnersAndProjectiles(run) {
       armSpawnerNow(run, sp, sp.telegraphTicks ?? 44);
     }
     if (!rt.armed) continue;
+    const warn = sp.telegraphTicks ?? 48;
 
     for (let i = 0; i < rt.fireTicks.length; i++) {
-      if (rt.fireTicks[i] === tick) {
+      const ft = rt.fireTicks[i];
+      if (tick === ft - warn) {
+        const wKey = `sp:${sp.id}:${i}`;
+        if (!run.warnedKeys.has(wKey)) {
+          run.warnedKeys.add(wKey);
+          run.events.push({ type: 'telegraph', style: sp.style, motion: sp.motion, x: sp.originX, y: sp.y, spawner: sp });
+        }
+      }
+      if (ft === tick) {
         const stepX = (sp.offsetStepX ?? 0) * i;
         const stepY = (sp.offsetStepY ?? 0) * i;
         const originX = sp.relativeToHero !== undefined
@@ -879,6 +905,22 @@ function stepWorldMechanisms(run) {
       if (ms && !ms.armed && hero.x >= t.triggerX) {
         ms.armed = true;
         ms.armedTick = tick;
+        run.events.push({ type: 'trapWarn', kind: 'mimic', x: t.x, y: t.y ?? 0 });
+      }
+    }
+    // Emit warning event once per cycle for nearby timed/creature hazards
+    if (t.kind === 'snake' || t.kind === 'hand' || t.kind === 'chomp' || t.kind === 'flame' || t.kind === 'press') {
+      const hx = t.x ?? 0;
+      if (hx >= hero.x - 160 && hx <= hero.x + 560) {
+        const st = trapState(t, tick, run);
+        if (st.warning) {
+          const cIdx = Math.floor((tick + (t.phase ?? 0)) / (t.period ?? 240));
+          const wKey = `hz:${t.id}:${cIdx}`;
+          if (!run.warnedKeys.has(wKey)) {
+            run.warnedKeys.add(wKey);
+            run.events.push({ type: 'trapWarn', kind: t.kind, x: hx, y: t.y ?? 0 });
+          }
+        }
       }
     }
     // Hammer pendulum smashing linked breakable floor!
@@ -892,7 +934,23 @@ function stepWorldMechanisms(run) {
           col.collapseTick = tick + (t.breakDelayTicks ?? 10);
           run.brokenTargets.add(t.id);
           run.events.push({ type: 'crack', hazard: col });
+          run.events.push({ type: 'chain', chainType: 'hammer->collapse', x: (col.x + col.end) / 2, y: col.level + 28 });
           run.log.chains.push({ tick, type: 'hammer->collapse', id: col.id });
+        }
+      }
+    }
+  }
+
+  // Emit geyser warning event once per cycle when nearby
+  for (const g of stage.geysers ?? []) {
+    if (g.x >= hero.x - 160 && g.x <= hero.x + 560) {
+      const gs = geyserState(g, tick);
+      if (gs.warning) {
+        const cIdx = Math.floor((tick + (g.phase ?? 0)) / (g.period ?? 220));
+        const wKey = `gey:${g.id}:${cIdx}`;
+        if (!run.warnedKeys.has(wKey)) {
+          run.warnedKeys.add(wKey);
+          run.events.push({ type: 'trapWarn', kind: 'geyser', x: g.x, y: g.level ?? 0 });
         }
       }
     }
@@ -982,7 +1040,9 @@ export function advance(run, pressed = false) {
     const wasGrounded = body.grounded;
     body.prevX = body.x;
     body.prevY = body.y;
+    body.prevZoneEffect = body.zoneEffect;
     body.zoneEffect = null;
+    body.zoneDir = 0;
 
     // Ghostly recovery from pit for surviving multi-HP dead
     if (body.recovering) {
@@ -1021,12 +1081,17 @@ export function advance(run, pressed = false) {
           if (!body.grounded && body.y >= (z.yMin ?? 4) && body.y <= (z.yMax ?? 220)) {
             bonusVx += z.windVx ?? -115;
             body.zoneEffect = 'wind';
+            body.zoneDir = (z.windVx ?? -115) >= 0 ? 1 : -1;
           }
         } else if (body.grounded && Math.abs(body.y - (z.level ?? 0)) <= 6) {
           bonusVx += z.speedDelta ?? 0;
           body.zoneEffect = z.kind;
+          body.zoneDir = (z.speedDelta ?? 0) >= 0 ? 1 : -1;
         }
       }
+    }
+    if (body.isHero && body.zoneEffect && body.zoneEffect !== body.prevZoneEffect) {
+      run.events.push({ type: 'zoneEnter', kind: body.zoneEffect, dir: body.zoneDir, x: body.x, y: body.y });
     }
 
     body.x += (stage.speed + bonusVx) * STEP;
@@ -1070,6 +1135,7 @@ export function advance(run, pressed = false) {
           body.vy = ss.launchVy ?? 415;
           body.lastSeesawLaunchTick = tick;
           run.events.push({ type: 'spring', actor: body, spring: ss });
+          run.events.push({ type: 'chain', chainType: 'seesaw->launch', x: body.x, y: body.y + 32 });
           run.log.chains.push({ tick, type: 'seesaw->launch', id: ss.id });
         }
       }
@@ -1126,8 +1192,9 @@ export function advance(run, pressed = false) {
         ?? run.collapsibles.find(c => c.state === 'collapsed' && body.x >= c.x && body.x < c.end);
     }
 
-    // Check static, periodic, rotating & creature hazards
+    // Check static, periodic, rotating & creature hazards (with contact-entry deduplication)
     let heroDead = false;
+    const currentTrapIds = new Set();
     for (const [raw, before, after] of trapSamples) {
       if (!after) continue;
       if (raw.kind === 'firebar') {
@@ -1141,31 +1208,37 @@ export function advance(run, pressed = false) {
           }
         }
         if (hitOrb) {
-          const key = `${raw.id}:${after.cycleIndex ?? 0}`;
-          const hit = damageActor(run, body, 'firebar', { ...after, ...hitOrb }, key);
-          if (hit && body.isHero) {
-            heroDead = true;
-            break;
+          currentTrapIds.add(raw.id);
+          if (!body.activeTrapIds.has(raw.id)) {
+            const key = `${raw.id}:${after.cycleIndex ?? 0}`;
+            const hit = damageActor(run, body, 'firebar', { ...after, ...hitOrb }, key);
+            if (hit && body.isHero) {
+              heroDead = true;
+              break;
+            }
+            if (!body.alive) break;
           }
-          if (!body.alive) break;
         }
         continue;
       }
 
       if (intersects2D(body, before ?? after, after)) {
-        const key = `${raw.id}:${after.cycleIndex ?? 0}`;
-        const hit = damageActor(run, body, after.kind, after, key);
-        if (hit && body.isHero) {
-          heroDead = true;
-          break;
+        currentTrapIds.add(raw.id);
+        if (!body.activeTrapIds.has(raw.id)) {
+          const key = `${raw.id}:${after.cycleIndex ?? 0}`;
+          const hit = damageActor(run, body, after.kind, after, key);
+          if (hit && body.isHero) {
+            heroDead = true;
+            break;
+          }
+          if (hit && !body.isHero && body.alive && after.kind === 'wall') {
+            body.y = Math.max(body.y, after.top);
+            body.prevY = body.y;
+            body.vy = Math.max(body.vy, 110);
+            body.grounded = false;
+          }
+          if (!body.alive) break;
         }
-        if (hit && !body.isHero && body.alive && after.kind === 'wall') {
-          body.y = Math.max(body.y, after.top);
-          body.prevY = body.y;
-          body.vy = Math.max(body.vy, 110);
-          body.grounded = false;
-        }
-        if (!body.alive) break;
       } else if (!body.isHero && body.prevX <= after.x + after.width && body.x > after.x + after.width) {
         const key = `${raw.id}:${after.cycleIndex ?? 0}`;
         if (!body.hitKeys.has(key)) {
@@ -1173,6 +1246,7 @@ export function advance(run, pressed = false) {
         }
       }
     }
+    body.activeTrapIds = currentTrapIds;
     if (heroDead) break;
     if (!body.alive) continue;
 
@@ -1280,6 +1354,16 @@ export function advance(run, pressed = false) {
       }
     }
   }
+
+  // Update dynamic tension metrics for BGM & pursuit ambience
+  let closestGap = 999;
+  for (const d of run.dead) {
+    if (d.alive) closestGap = Math.min(closestGap, Math.max(0, hero.x - d.x));
+  }
+  run.closestGap = closestGap;
+  run.dangerNear =
+    run.projectiles.some(p => p.active && p.x >= hero.x - 40 && p.x <= hero.x + 320) ||
+    trapSamples.some(([raw, , after]) => after && (raw.x ?? raw.pivotX ?? 0) >= hero.x - 20 && (raw.x ?? raw.pivotX ?? 0) <= hero.x + 260);
 
   run.tick++;
   if (run.outcome === 'running' && hero.x >= stage.goal - 1e-8) {

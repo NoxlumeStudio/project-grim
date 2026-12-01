@@ -1,5 +1,5 @@
-import { STAGES, PHYSICS } from '../stages.js?v=20261203-1';
-import { advance, start } from '../engine.js?v=20261203-1';
+import { STAGES, PHYSICS } from '../stages.js?v=20261204-1';
+import { advance, start } from '../engine.js?v=20261204-1';
 
 function simulateTicks(stage, jumpTicks) {
   const run = start(stage);
@@ -68,23 +68,20 @@ function simulatePredicate(stage, fn) {
 function measureTolerance(stage, jumpTicks) {
   const { run: base } = simulateTicks(stage, jumpTicks);
   if (base.outcome !== 'cleared') return null;
+  const okAt = (idx, t) => {
+    const mod = [...jumpTicks];
+    mod[idx] = t;
+    return simulateTicks(stage, mod).run.outcome === 'cleared';
+  };
   const results = [];
   for (let i = 0; i < jumpTicks.length; i++) {
     const t0 = jumpTicks[i];
     let lo = 0;
-    while (lo > -60) {
-      const mod = [...jumpTicks];
-      mod[i] = t0 + lo - 1;
-      if (simulateTicks(stage, mod).run.outcome === 'cleared') lo--;
-      else break;
-    }
+    while (lo > -60 && okAt(i, t0 + lo - 4)) lo -= 4;
+    while (lo > -60 && okAt(i, t0 + lo - 1)) lo--;
     let hi = 0;
-    while (hi < 60) {
-      const mod = [...jumpTicks];
-      mod[i] = t0 + hi + 1;
-      if (simulateTicks(stage, mod).run.outcome === 'cleared') hi++;
-      else break;
-    }
+    while (hi < 60 && okAt(i, t0 + hi + 4)) hi += 4;
+    while (hi < 60 && okAt(i, t0 + hi + 1)) hi++;
     const spanTicks = hi - lo + 1;
     results.push({
       index: i,
@@ -97,13 +94,104 @@ function measureTolerance(stage, jumpTicks) {
   return results;
 }
 
-console.log('=== PROJECT GRIM Ver.5.0 FULL 8-STAGE VERIFICATION ===\n');
+// Measure spacing between distinct action beats (hazards/spawners/pits/collapsibles/zones/geysers/barrels)
+function measureBeatGaps(stage) {
+  const xs = [];
+  for (const h of stage.hazards ?? []) xs.push(h.x ?? h.pivotX ?? 0);
+  for (const sp of stage.spawners ?? []) {
+    // Use approximate encounter X (triggerX or originX shifted)
+    const encX = sp.motion === 'drop'
+      ? sp.originX
+      : sp.triggerX !== undefined
+        ? sp.triggerX + stage.speed * 1.1
+        : Math.min(stage.goal, sp.originX - Math.abs(sp.vx || 300) * 1.0);
+    xs.push(encX);
+  }
+  for (const p of stage.pits ?? []) xs.push(p.x);
+  for (const c of stage.collapsibles ?? []) xs.push(c.x);
+  for (const g of stage.geysers ?? []) xs.push(g.x);
+  for (const s of stage.springs ?? []) xs.push(s.x);
+  for (const b of stage.barrels ?? []) xs.push(b.x);
+  for (const z of stage.zones ?? []) xs.push(z.x);
+
+  const filtered = xs.filter(x => x > 120 && x < stage.goal - 60).sort((a, b) => a - b);
+  // Deduplicate simultaneous combo elements within 240px (~0.75s) into beats
+  const beats = [];
+  for (const x of filtered) {
+    if (!beats.length || x - beats[beats.length - 1] > 240) beats.push(x);
+  }
+  const gaps = [];
+  for (let i = 1; i < beats.length; i++) {
+    gaps.push((beats[i] - beats[i - 1]) / stage.speed);
+  }
+  const firstSec = beats.length ? beats[0] / stage.speed : 0;
+  const tailSec = beats.length ? (stage.goal - beats[beats.length - 1]) / stage.speed : 0;
+  const maxGap = gaps.length ? Math.max(...gaps) : 0;
+  const minGap = gaps.length ? Math.min(...gaps) : 0;
+  const avgGap = gaps.length ? gaps.reduce((s, v) => s + v, 0) / gaps.length : 0;
+  return {
+    beats: beats.length,
+    firstSec: +firstSec.toFixed(2),
+    minGap: +minGap.toFixed(2),
+    avgGap: +avgGap.toFixed(2),
+    maxGap: +maxGap.toFixed(2),
+    tailSec: +tailSec.toFixed(2),
+  };
+}
+
+// Section 16 regression test: continuous contact across half-cycle boundary MUST deduct at most 1 HP!
+function testContinuousContactDeduplication() {
+  const synthStage = {
+    index: 99,
+    name: 'ContinuousContactTest',
+    speed: 200,
+    seconds: 3,
+    goal: 600,
+    lane: 400,
+    actors: [{ id: 'knight', name: 'TestKnight', color: '#fff', look: 'helm', gap: 80, hp: 3 }],
+    land: [{ x: -400, end: 800, level: 0 }],
+    pits: [],
+    collapsibles: [],
+    springs: [],
+    spawners: [],
+    zones: [],
+    seesaws: [],
+    geysers: [],
+    switches: [],
+    dominoes: [],
+    barrels: [],
+    // Stationary gear & firebar whose halfCycle boundary falls right while knight overlaps them
+    hazards: [
+      { id: 'test_gear', kind: 'gear', x: 60, width: 60, y: 0, top: 48, moveX: 0, moveY: 0, movePeriod: 20, movePhase: 0 },
+      { id: 'test_fb', kind: 'firebar', pivotX: 260, pivotY: 20, armLen: 36, orbs: 3, orbR: 12, period: 16, phase: 0, dir: 1 },
+    ],
+    cues: [],
+  };
+  const run = start(synthStage);
+  // Make hero fly safely above so only the knight passes through gear & firebar continuously
+  for (let t = 0; t < 300; t++) {
+    run.hero.y = 140;
+    run.hero.prevY = 140;
+    run.hero.vy = 0;
+    advance(run, false);
+  }
+  const gearHits = run.log.hits.filter(h => h.cause === 'gear').length;
+  const fbHits = run.log.hits.filter(h => h.cause === 'firebar').length;
+  return { pass: gearHits === 1 && fbHits <= 1, gearHits, fbHits };
+}
+
+console.log('=== PROJECT GRIM Ver.5.1 FULL 8-STAGE VERIFICATION ===\n');
+
+const dedup = testContinuousContactDeduplication();
+console.log(`[Sec.16 Contact-Entry Multi-Hit Test] pass=${dedup.pass} (gearHits=${dedup.gearHits}, firebarHits=${dedup.fbHits})\n`);
 
 let allCleared = true;
 let allSurvivalLeftDead = true;
 let allLowRoof = true;
 let allNoEarlyWipe = true;
 let allMaxTickOne = true;
+let allLateFinish = true;
+let allTightPacing = true;
 
 for (const stage of STAGES) {
   const activeTicks = resolveCues(stage, 'active');
@@ -114,6 +202,7 @@ for (const stage of STAGES) {
   const { run: noJumpRun } = simulateTicks(stage, []);
   const mashRun = simulatePredicate(stage, () => true);
   const rhythmRun = simulatePredicate(stage, r => r.tick > 0 && r.tick % 130 === 0);
+  const pacing = measureBeatGaps(stage);
 
   if (clearRun.outcome !== 'cleared') allCleared = false;
   if (!(survRun.outcome === 'failed' && survRun.cause === 'remaining' && survRun.remainingHp > 0)) {
@@ -121,6 +210,8 @@ for (const stage of STAGES) {
   }
   if (maxSingleTickLossPerActor > 1) allMaxTickOne = false;
   if (remAt25Pct <= 0) allNoEarlyWipe = false;
+  if (lastDefeatPct < 72) allLateFinish = false;
+  if (pacing.maxGap > 2.75) allTightPacing = false;
 
   const label = stage.index === 7 ? 'FINAL' : `ST${stage.index + 1}`;
   const roofHits = clearRun.log.hits.filter(h => h.cause === 'roof' || h.cause === 'blade').length;
@@ -130,7 +221,8 @@ for (const stage of STAGES) {
   const hitSummary = clearRun.log.hits.map(h => `${h.pct}%:${h.actorName}(${h.cause})`).join(' | ');
   const chains = clearRun.log.chains.map(c => c.type).join(', ') || 'none';
 
-  console.log(`[${label}] ${stage.name} | Dead:${stage.actors.length} | HP:${stage.totalHp} (${stage.actors.map(a => a.hp).join('・')})`);
+  console.log(`[${label}] ${stage.name} (${stage.seconds}s, spd=${stage.speed}) | Dead:${stage.actors.length} | HP:${stage.totalHp} (${stage.actors.map(a => a.hp).join('・')})`);
+  console.log(`  Pacing: beats=${pacing.beats} | first=${pacing.firstSec}s | gap min=${pacing.minGap}s avg=${pacing.avgGap}s max=${pacing.maxGap}s | tail=${pacing.tailSec}s`);
   console.log(`  Active Clear (${activeTicks.length} jumps): ${clearRun.outcome.toUpperCase()} | rem=${clearRun.remaining} (HP ${clearRun.remainingHp}/${clearRun.totalHp}) | roof=${roofHits}/${clearRun.log.hits.length} (${roofRatio}%) | rem@25%=${remAt25Pct} | lastKill=${lastDefeatPct}% | maxTickLoss=${maxSingleTickLossPerActor}`);
   console.log(`    Chains fired: ${chains}`);
   console.log(`    Hits: ${hitSummary}`);
@@ -155,7 +247,7 @@ for (const stage of STAGES) {
   console.log(`  No-jump: ${noJumpRun.outcome}(${noJumpRun.cause}@${(noJumpRun.tick / 120).toFixed(2)}s) | Mash: ${mashRun.outcome}(${mashRun.cause}@${(mashRun.tick / 120).toFixed(2)}s) | Rhythm: ${rhythmRun.outcome}(${rhythmRun.cause}@${(rhythmRun.tick / 120).toFixed(2)}s)\n`);
 }
 
-console.log(`SUMMARY: allCleared=${allCleared} | allSurvivalLeftDead=${allSurvivalLeftDead} | allLowRoof=${allLowRoof} | allNoEarlyWipe=${allNoEarlyWipe} | allMaxTickOne=${allMaxTickOne}`);
-if (!allCleared || !allSurvivalLeftDead || !allLowRoof || !allNoEarlyWipe || !allMaxTickOne) {
+console.log(`SUMMARY: dedup=${dedup.pass} | allCleared=${allCleared} | allSurvivalLeftDead=${allSurvivalLeftDead} | allLowRoof=${allLowRoof} | allNoEarlyWipe=${allNoEarlyWipe} | allMaxTickOne=${allMaxTickOne} | allLateFinish=${allLateFinish} | allTightPacing=${allTightPacing}`);
+if (!dedup.pass || !allCleared || !allSurvivalLeftDead || !allLowRoof || !allNoEarlyWipe || !allMaxTickOne || !allLateFinish || !allTightPacing) {
   process.exitCode = 1;
 }

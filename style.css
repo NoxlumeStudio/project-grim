@@ -17,9 +17,15 @@ body { min-height: 100dvh; display: grid; place-items: center }
   user-select: none;
   -webkit-user-select: none;
 }
-.masthead, footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--muted); min-height: 38px; font-size: .875rem }
+.masthead, footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--muted); min-height: 38px; font-size: .875rem; flex-wrap: wrap }
 .studio { color: var(--gold); letter-spacing: .2em; font-size: .8rem; font-weight: 700; white-space: nowrap }
 .studio i { display: inline-block; width: 8px; height: 8px; margin: 0 8px 1px 1px; border: 1px solid var(--gold); transform: rotate(45deg) }
+.audio-bar { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: .74rem; color: var(--muted) }
+.mini-btn { min-height: 26px; padding: 2px 8px; font-size: .74rem; font-weight: 750; color: #f5dfb7; background: #211a2b; border: 1px solid #634d5b; border-radius: 3px; line-height: 1.2 }
+.mini-btn:hover { background: #332742; border-color: var(--gold) }
+.mini-btn[data-off="true"] { opacity: .62; color: #a79aa8 }
+.vol-wrap { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; letter-spacing: .04em }
+.vol-wrap input[type="range"] { width: 54px; height: 4px; accent-color: var(--gold); cursor: pointer }
 .screen { position: relative; overflow: hidden; border: 1px solid var(--outline); background: #151620; touch-action: none; aspect-ratio: 1120 / 520; isolation: isolate }
 #world { display: block; width: 100%; height: 100% }
 .panel { position: absolute; inset: 0; display: grid; align-items: center; padding: clamp(12px, 5%, 72px); background: linear-gradient(90deg,#100e18f5 0%,#12101be0 35%,#15132330 76%,#18121e30); }

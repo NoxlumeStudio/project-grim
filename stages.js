@@ -34,15 +34,14 @@ const JUMP_TOP = 122;
 
 const chapters = [
   // =========================================================================
-  // STAGE 1: ファラオの地下墓室 [Ver.5.0] (死者3体, HP 2・1・1 = 計4)
-  // 主力: 巨大岩、飛来する矢、石柱プレス、ドミノ石柱、ミミック、踏みスイッチ、崩れる床
-  // 天井トゲ依存0%！踏みスイッチ→ドミノ連鎖＆巨大岩→ドミノ連鎖で「跳ぶ／跳ばない」を体感。
+  // STAGE 1: ファラオの地下墓室 [Ver.5.1] (死者3体, HP 2・1・1 = 計4)
+  // 疾走感＆テンポ強化：序盤1.85sから連続展開、最大空白2.45s以下、終盤85%+決着！
   // =========================================================================
   {
     name: 'ファラオの地下墓室',
     loot: '呪われた黄金のスカラベ',
-    speed: 300,
-    seconds: 26.8,
+    speed: 308,
+    seconds: 21.4,
     color: ['#151626', '#234341', '#e4bc64', '#3a6960'],
     theme: 'tomb',
     lane: 422,
@@ -53,43 +52,41 @@ const chapters = [
     ],
     intro: '金のスカラベをつかんだ。ファラオと衛兵が追ってくる。スイッチやドミノ石柱も味方につけろ！',
     course: [
-      // 1) 高空・非貫通の矢（早跳び＝グリム死、走れば全員無傷、通過直後の跳躍でファラオ1体だけ空中狙撃！）
-      [2.50, 'shot', { style: 'arrow', y: 58, height: 14, width: 38, vx: -280, lead: 1.08, pierce: false, cue: 0.08, survivalCue: null }],
-      // 2) 宝箱ミミック（接近でガタガタ震えて牙を剥く！通常回避で全員跳び越す、早跳びでミイラ1体だけ噛ませる）
-      [5.45, 'mimic', { width: 36, openH: 38, triggerLead: 150, warnTicks: 30, duration: 0.40, cue: -0.38, survivalCue: -0.22 }],
-      // 3) 高速低空の矢 ＋ 着地先の踏みスイッチ → 後方ドミノ石柱(2本)連鎖！（早跳びでスイッチを踏み骸骨兵士を撃破！）
-      [8.55, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -360, lead: 1.05, pierce: false, cue: -0.44, survivalCue: -0.14 }],
-      [8.89, 'dominoChain', { id: 's1_domA', count: 2, gapFromHere: 138, spacing: 56, dir: -1, height: 70, width: 16, fallTicks: 24, chainDelayTicks: 14 }],
-      [8.89, 'switch', { width: 48, heroOnly: true, targets: [{ kind: 'domino', id: 's1_domA_0' }] }],
-      // 4) 巨大岩 → ドミノ石柱激突連鎖！（巨大岩が石柱に激突し後方へドミノ連鎖！）
-      [11.65, 'dominoChain', { id: 's1_domB', count: 3, gapFromHere: 74, spacing: 58, dir: -1, height: 74, width: 16, fallTicks: 24, chainDelayTicks: 14 }],
-      [11.65, 'roller', { style: 'boulder', vx: -350, radius: 14, lead: 1.12, pierce: true, cue: -0.44, survivalCue: -0.14 }],
-      // 5) 石柱プレス（グリム通過後に落下。走れば隙間に落下、タイミング次第で後衛を迎撃）
-      [14.70, 'press', { width: 44, slamOffset: 0.36, period: 250, restY: 118, slamY: 0 }],
-      // 6) 低空矢の回避（駆け引きのアクセント）
-      [17.65, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -360, lead: 1.05, pierce: false, cue: -0.16, survivalCue: -0.16 }],
-      // 7) 見送り判断（高空の矢がグリム頭上を通過。跳ぶとグリム即死！）
-      [19.95, 'shot', { style: 'arrow', y: 60, height: 14, width: 38, vx: -300, lead: 1.05, pierce: false }],
-      // 8) 終盤の崩れる石床 ＋ 直後の低空矢（跳ばずに床を割ってファラオにトドメのチャンス！）
-      [21.85, 'collapse', { width: 88, delay: 0.34, style: 'stone' }],
-      [22.48, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -360, lead: 1.05, pierce: false, cue: -0.16, survivalCue: -0.16 }],
-      // 9) 早跳び落とし穴（通常回避はファラオも渡る。早跳びでグリムだけ越えファラオを落とす！）
-      [24.30, 'pit', { width: 54, kind: 'pit', cue: -0.38, survivalCue: -0.10 }],
-      // 10) 脱出の低空矢（短い劇的フィニッシュ）
-      [25.80, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -360, lead: 1.05, pierce: false, cue: -0.16, survivalCue: -0.16 }],
+      // 1) 高空・非貫通の矢（通過直後の跳躍でファラオ1体だけ空中狙撃！）
+      [1.85, 'shot', { style: 'arrow', y: 58, height: 14, width: 38, vx: -285, lead: 1.04, pierce: false, cue: 0.08, survivalCue: null }],
+      // 2) 宝箱ミミック（接近で震えて牙を剥く！早跳びでミイラへプレッシャー）
+      [4.10, 'mimic', { width: 36, openH: 38, triggerLead: 150, warnTicks: 28, duration: 0.40, cue: -0.38, survivalCue: -0.22 }],
+      // 3) 高速低空の矢 ＋ 着地先スイッチ → 後方ドミノ石柱(2本)連鎖！
+      [6.50, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -365, lead: 1.02, pierce: false, cue: -0.44, survivalCue: -0.14 }],
+      [6.84, 'dominoChain', { id: 's1_domA', count: 2, gapFromHere: 138, spacing: 56, dir: -1, height: 70, width: 16, fallTicks: 24, chainDelayTicks: 14 }],
+      [6.84, 'switch', { width: 48, heroOnly: true, targets: [{ kind: 'domino', id: 's1_domA_0' }] }],
+      // 4) 巨大岩 → ドミノ石柱激突連鎖！
+      [8.95, 'dominoChain', { id: 's1_domB', count: 3, gapFromHere: 74, spacing: 58, dir: -1, height: 74, width: 16, fallTicks: 24, chainDelayTicks: 14 }],
+      [8.95, 'roller', { style: 'boulder', vx: -355, radius: 14, lead: 1.08, pierce: true, cue: -0.44, survivalCue: -0.14 }],
+      // 5) 石柱プレス（短い緊張の一呼吸）
+      [11.35, 'press', { width: 44, slamOffset: 0.36, period: 250, restY: 118, slamY: 0 }],
+      // 6) 低空矢の回避 → 高空矢の見送り（緩急の連続判断！）
+      [13.60, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -365, lead: 1.02, pierce: false, cue: -0.16, survivalCue: -0.16 }],
+      [15.45, 'shot', { style: 'arrow', y: 60, height: 14, width: 38, vx: -305, lead: 1.02, pierce: false }],
+      // 7) 終盤の崩れる石床 ＋ 直後の低空矢
+      [17.10, 'collapse', { width: 88, delay: 0.34, style: 'stone' }],
+      [17.72, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -365, lead: 1.02, pierce: false, cue: -0.16, survivalCue: -0.16 }],
+      // 8) 早跳び落とし穴（通常回避はファラオも渡る。早跳びでファラオを落として決着！）
+      [19.30, 'pit', { width: 54, kind: 'pit', cue: -0.38, survivalCue: -0.10 }],
+      // 9) 劇的脱出の低空矢
+      [20.55, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -365, lead: 1.02, pierce: false, cue: -0.16, survivalCue: -0.16 }],
     ],
   },
 
   // =========================================================================
-  // STAGE 2: 呪われた密林神殿 [Ver.5.0] (死者4体, HP 1・1・1・2 = 計5)
-  // 主力: 落石の雨、毒矢、食虫植物、巨大蛇、流砂、崩れる橋
-  // 天井トゲ依存0%！流砂で隊列が変化し、巨大蛇・食虫植物・落石の雨・毒矢で4体を翻弄！
+  // STAGE 2: 呪われた密林神殿 [Ver.5.1] (死者4体, HP 1・1・1・2 = 計5)
+  // 流砂・食虫植物・落石・巨大蛇・崩れる吊り橋を途切れなく畳み掛ける！
   // =========================================================================
   {
     name: '呪われた密林神殿',
     loot: '翡翠の偶像',
-    speed: 304,
-    seconds: 27.6,
+    speed: 312,
+    seconds: 21.8,
     color: ['#101d1b', '#284839', '#a8d889', '#476746'],
     theme: 'jungle',
     lane: 446,
@@ -101,41 +98,39 @@ const chapters = [
     ],
     intro: '翡翠の偶像を抱えた瞬間、密林の食虫植物と巨大蛇が目を覚ました。流砂で隊列を乱せ！',
     course: [
-      // 1) 高空・非貫通の毒矢（通過直後のジャンプで先頭1体だけ狙撃！序盤の大量撃退を防ぐ）
-      [2.50, 'shot', { style: 'poisonArrow', y: 58, height: 13, width: 36, vx: -280, lead: 1.08, pierce: false, useTriggerX: true, cue: 0.08, survivalCue: null }],
-      // 2) 流砂ゾーン①（地上を走ると減速し隊列が詰まる！直後の食虫植物の命中結果が変化）
-      [4.75, 'quicksand', { width: 115, speedDelta: -85 }],
-      // 3) 食虫植物（流砂通過後の噛みつき！早跳びで後続を噛ませる、通常回避は全員クリア）
-      [6.10, 'chomp', { width: 36, openH: 40, activeOffset: 0.04, duration: 0.36, period: 270, cueAtX: -120, survAtX: -72 }],
-      // 4) 落石の雨（時間差落下！走れば最小被害、ジャンプすると空中で落石を直撃させられる！）
-      [9.10, 'drop', { style: 'rock', targetGap: 155, hitSec: 9.10, width: 28, height: 28, gravity: 780, fireOffsets: [0], offsetStepX: -72, useTriggerX: true, cueAtX: -120, survivalCue: null }],
-      // 5) 地中から飛び出す巨大蛇（通常回避で全員跳び越す、早跳びで後続を噛ませる！）
-      [12.20, 'snake', { width: 34, openH: 42, activeOffset: 0.04, duration: 0.36, period: 260, cueAtX: -122, survAtX: -70 }],
-      // 6) 流砂ゾーン② ＋ 崩れる吊り橋 ＋ 毒矢（流砂で遅れた後衛を崩落する橋の穴へ叩き落とす！）
-      [14.80, 'quicksand', { width: 105, speedDelta: -85 }],
-      [15.85, 'collapse', { width: 88, delay: 0.38, style: 'bridge' }],
-      [16.50, 'shot', { style: 'poisonArrow', y: 12, height: 11, width: 34, vx: -360, lead: 1.05, pierce: false, useTriggerX: true, cueAtX: -52, survAtX: -52 }],
-      // 7) 高空毒矢の狙撃（通過直後に跳んで呪術師＆守護者を撃ち抜く！）
-      [19.35, 'shot', { style: 'poisonArrow', y: 60, height: 13, width: 36, vx: -290, lead: 1.06, pierce: true, useTriggerX: true, cueAtX: 98, survivalCue: null }],
-      // 8) 巨大蛇②（終盤の早跳び分断！）
-      [22.35, 'snake', { width: 34, openH: 42, activeOffset: 0.14, duration: 0.36, period: 260, cueAtX: -122, survAtX: -70 }],
-      // 9) 終盤の高空毒矢（守護者の残HP1を確実に射抜くクライマックス空中迎撃！）
-      [24.70, 'shot', { style: 'poisonArrow', y: 58, height: 13, width: 36, vx: -290, lead: 1.06, pierce: true, useTriggerX: true, cueAtX: 118, survivalCue: null }],
-      // 10) 脱出の低空毒矢（短い脱出フィニッシュ）
-      [26.45, 'shot', { style: 'poisonArrow', y: 12, height: 11, width: 34, vx: -360, lead: 1.05, pierce: false, useTriggerX: true, cueAtX: -48, survAtX: -48 }],
+      // 1) 高空・非貫通の毒矢（先頭1体だけ狙撃）
+      [1.85, 'shot', { style: 'poisonArrow', y: 58, height: 13, width: 36, vx: -285, lead: 1.04, pierce: false, useTriggerX: true, cue: 0.08, survivalCue: null }],
+      // 2) 流砂ゾーン① ＋ 食虫植物（息つく間もなく接近！）
+      [3.55, 'quicksand', { width: 115, speedDelta: -85 }],
+      [4.72, 'chomp', { width: 36, openH: 40, activeOffset: 0.04, duration: 0.36, period: 270, cueAtX: -120, survAtX: -72 }],
+      // 3) 落石（早めの空中迎撃チャンス）
+      [6.95, 'drop', { style: 'rock', targetGap: 155, hitSec: 6.95, width: 28, height: 28, gravity: 780, fireOffsets: [0], offsetStepX: -72, useTriggerX: true, cueAtX: -120, survivalCue: null }],
+      // 4) 巨大蛇①
+      [8.98, 'snake', { width: 34, openH: 42, activeOffset: 0.04, duration: 0.36, period: 260, cueAtX: -122, survAtX: -70 }],
+      // 5) 流砂ゾーン② ＋ 崩れる吊り橋 ＋ 低空毒矢
+      [11.25, 'quicksand', { width: 105, speedDelta: -85 }],
+      [12.20, 'collapse', { width: 88, delay: 0.38, style: 'bridge' }],
+      [12.82, 'shot', { style: 'poisonArrow', y: 12, height: 11, width: 34, vx: -365, lead: 1.02, pierce: false, useTriggerX: true, cueAtX: -52, survAtX: -52 }],
+      // 6) 高空毒矢の狙撃（呪術師＆守護者をまとめて射抜く！）
+      [14.85, 'shot', { style: 'poisonArrow', y: 58, height: 13, width: 36, vx: -290, lead: 1.02, pierce: true, useTriggerX: true, cueAtX: 84, survivalCue: null }],
+      // 7) 巨大蛇②
+      [17.10, 'snake', { width: 34, openH: 42, activeOffset: 0.14, duration: 0.36, period: 260, cueAtX: -122, survAtX: -70 }],
+      // 8) 終盤の高空毒矢（守護者の残HP1を射抜くクライマックス！）
+      [19.05, 'shot', { style: 'poisonArrow', y: 58, height: 13, width: 36, vx: -290, lead: 1.02, pierce: true, useTriggerX: true, cueAtX: 112, survivalCue: null }],
+      // 9) 脱出の低空毒矢
+      [20.75, 'shot', { style: 'poisonArrow', y: 12, height: 11, width: 34, vx: -365, lead: 1.02, pierce: false, useTriggerX: true, cueAtX: -48, survAtX: -48 }],
     ],
   },
 
   // =========================================================================
-  // STAGE 3: 中世の地下納骨堂 [Ver.5.0] (死者2体, HP 3・3 = 計6)
-  // 主力: 跳ねる鉄球、飛来する戦斧、巨大歯車、振り子ハンマー(床破壊連鎖)、回転刃、ベルトコンベア
-  // 高耐久2体を6つの別手段で削り切る！振り子ハンマーが床を叩き割って落とし穴を生む連鎖を搭載。
+  // STAGE 3: 中世の地下納骨堂 [Ver.5.1] (死者2体, HP 3・3 = 計6)
+  // 53%決着を解消！6HPを最終盤のハンマー床破壊〜歯車②〜戦斧まで引っ張り抜く！
   // =========================================================================
   {
     name: '中世の地下納骨堂',
     loot: '騎士の聖杯',
-    speed: 308,
-    seconds: 28.4,
+    speed: 318,
+    seconds: 22.4,
     color: ['#181521', '#342a44', '#d4a2d5', '#534262'],
     theme: 'crypt',
     lane: 426,
@@ -145,40 +140,39 @@ const chapters = [
     ],
     intro: '聖杯を抜き取ると、HP3の重装甲騎士と首なし騎士が迫る。歯車・鉄球・ハンマーを使い分けろ！',
     course: [
-      // 1) 跳ねる鉄球①（大アーチでグリム頭上を通過！走れば全員無傷、通過後の跳躍で首なし騎士を空中迎撃！）
-      [2.65, 'bounce', { style: 'ironBall', vx: -310, vy0: 420, y: 0, gravity: 840, restitution: 0.90, maxBounces: 5, radius: 14, lead: 1.40, pierce: false, useTriggerX: true, cueAtX: 36, survivalCue: null }],
-      // 2) ベルトコンベア(加速) ＋ 高速・低空の戦斧（コンベア加速後の早跳びで重装甲騎士へ1ダメ！）
-      [5.05, 'conveyor', { width: 115, speedDelta: 88 }],
-      [6.15, 'shot', { style: 'axe', y: 14, height: 18, width: 28, vx: -360, lead: 1.08, pierce: false, useTriggerX: true, cueAtX: -135, survAtX: -48 }],
-      // 3) 移動する巨大歯車（頭上を往復する巨大歯車！足元は安全、通過直後のジャンプで1体を削る！）
-      [8.90, 'gear', { width: 36, height: 42, y: 62, moveX: 16, moveY: 0, movePeriod: 170, cueAtX: 36, survivalCue: null }],
-      // 4) 跳ねる鉄球②（中盤のバウンド！通過後の空中迎撃で1体削る！）
-      [12.00, 'bounce', { style: 'ironBall', vx: -310, vy0: 420, y: 0, gravity: 840, restitution: 0.90, maxBounces: 5, radius: 14, lead: 1.40, pierce: false, useTriggerX: true, cueAtX: 40, survivalCue: null }],
-      // 5) 高空の戦斧（通過後の空中迎撃で1体を狙撃！）
-      [15.20, 'shot', { style: 'axe', y: 60, height: 18, width: 28, vx: -290, lead: 1.08, pierce: false, useTriggerX: true, cueAtX: 34, survivalCue: null }],
-      // 6) ベルトコンベア(逆走) ＋ 地面の槍（逆走ベルトで隊列が詰まり、早跳びで騎士を串刺し！）
-      [17.55, 'conveyor', { width: 105, speedDelta: -82 }],
-      [18.70, 'pulse', { width: 38, activeOffset: -0.06, duration: 0.36, period: 220, cueAtX: -102, survAtX: -42 }],
-      // 7) クライマックス: 振り子ハンマー → 床破壊連鎖！（グリム通過直後、ハンマーが石床を叩き割り騎士を奈落へ！）
-      [21.30, 'collapse', { id: 's3_hamFloor', width: 88, delay: 0.25, style: 'stone', hammerOnly: true }],
-      [21.45, 'pendulum', { style: 'hammer', length: 110, pivotY: 164, maxAngle: 1.04, period: 260, hitOffset: 0.44, breakTarget: 's3_hamFloor', breakDelayTicks: 26, breakY: 62 }],
-      // 8) 移動する巨大歯車②（高耐久2体への追い打ち空中迎撃！）
-      [24.30, 'gear', { width: 44, height: 44, y: 60, moveX: 24, moveY: 0, movePeriod: 160, cueAtX: 60, survivalCue: null }],
-      // 9) 最終波: 高速・低空の戦斧（早跳びで残った騎士へトドメを刺して脱出！）
-      [26.75, 'shot', { style: 'axe', y: 14, height: 18, width: 28, vx: -360, lead: 1.08, pierce: true, useTriggerX: true, cueAtX: -135, survAtX: -48 }],
+      // 1) 跳ねる鉄球①（大アーチ通過後の空中迎撃で首なし騎士に1ダメ！）
+      [1.85, 'bounce', { style: 'ironBall', vx: -315, vy0: 420, y: 0, gravity: 840, restitution: 0.90, maxBounces: 5, radius: 14, lead: 1.36, pierce: false, useTriggerX: true, cueAtX: 36, survivalCue: null }],
+      // 2) ベルトコンベア(加速) ＋ 低空戦斧（加速後の早跳びで重装甲騎士に1ダメ！）
+      [3.65, 'conveyor', { width: 110, speedDelta: 74 }],
+      [4.85, 'shot', { style: 'axe', y: 14, height: 18, width: 28, vx: -360, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: -120, survAtX: -48 }],
+      // 3) 移動する巨大歯車①（頭上の歯車で削る！）
+      [7.05, 'gear', { width: 32, height: 42, y: 62, moveX: 14, moveY: 0, movePeriod: 170, cueAtX: 20, survivalCue: null }],
+      // 4) 跳ねる鉄球②（中盤のバウンドで1体削る！）
+      [9.45, 'bounce', { style: 'ironBall', vx: -315, vy0: 420, y: 0, gravity: 840, restitution: 0.90, maxBounces: 5, radius: 14, lead: 1.36, pierce: false, useTriggerX: true, cueAtX: 40, survivalCue: null }],
+      // 5) 低空戦斧（高速回避の駆け引き！全員で跳び越してテンポ維持）
+      [11.75, 'shot', { style: 'axe', y: 14, height: 18, width: 28, vx: -360, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: -48, survAtX: -48 }],
+      // 6) ベルトコンベア(逆走) ＋ 地面の槍（逆走で詰まった騎士を早跳びで串刺し！）
+      [13.65, 'conveyor', { width: 105, speedDelta: -82 }],
+      [14.75, 'pulse', { width: 38, activeOffset: -0.06, duration: 0.36, period: 220, cueAtX: -102, survAtX: -42 }],
+      // 7) クライマックス: 振り子ハンマー → 床破壊連鎖！
+      [16.95, 'collapse', { id: 's3_hamFloor', width: 92, delay: 0.25, style: 'stone', hammerOnly: true }],
+      [17.09, 'pendulum', { style: 'hammer', length: 110, pivotY: 164, maxAngle: 1.04, period: 260, hitOffset: 0.30, breakTarget: 's3_hamFloor', breakDelayTicks: 10, breakY: 62 }],
+      // 8) 移動する巨大歯車②（粘る騎士への追い打ち！）
+      [19.25, 'gear', { width: 48, height: 48, y: 52, moveX: 20, moveY: 0, movePeriod: 160, cueAtX: 60, survivalCue: null }],
+      // 9) 最終波: 高速・低空の戦斧（早跳びで残った騎士へトドメ！）
+      [21.25, 'shot', { style: 'axe', y: 14, height: 18, width: 28, vx: -360, lead: 1.04, pierce: true, useTriggerX: true, cueAtX: -125, survAtX: -48 }],
     ],
   },
 
   // =========================================================================
-  // STAGE 4: 海賊たちの船墓場 [Ver.5.0] (死者6体, HP 2・1・1・1・1・1 = 計7)
-  // 主力: 大砲、放物線砲弾、転がる樽、爆発する樽、誘爆連鎖、崩れる甲板、シーソー床
-  // 旧ST4の集団撃退＋船長戦の爽快感を継承＆大幅拡張！天井トゲ0%！
+  // STAGE 4: 海賊たちの船墓場 [Ver.5.1] (死者6体, HP 2・1・1・1・1・1 = 計7)
+  // 4.14sの空白を完全解消！樽連鎖＆シーソー＆船長決戦を21.8秒に凝縮！
   // =========================================================================
   {
     name: '海賊たちの船墓場',
     loot: '黄金の王冠',
-    speed: 314,
-    seconds: 27.2,
+    speed: 322,
+    seconds: 21.4,
     color: ['#111b26', '#2c4856', '#efba81', '#68514a'],
     theme: 'wreck',
     lane: 486,
@@ -192,42 +186,41 @@ const chapters = [
     ],
     intro: '難破船の王冠を被った途端、骸骨船長が砲撃を命じた。樽の誘爆とシーソー甲板で大暴れだ！',
     course: [
-      // 1) 前方から転がる大樽（通常回避は全員跳び越す、早跳びで後衛1〜2体をボーリング！）
-      [2.65, 'roller', { style: 'barrel', vx: -365, radius: 14, lead: 1.12, pierce: false, useTriggerX: true, cueAtX: -130, survAtX: -46 }],
-      // 2) シーソー甲板 ＋ 大砲の高空砲弾！（グリムが走ってシーソーを踏むと左端が跳ね上がり、後続を砲弾へ打ち上げる！）
-      [5.75, 'seesaw', { width: 124, maxLift: 34, launchVy: 425, torqueGain: 12.5, heroWeight: 1.7 }],
-      [6.18, 'shot', { style: 'cannonball', sourceLook: 'cannon', y: 64, height: 22, width: 22, vx: -290, lead: 1.12, pierce: true, useTriggerX: true }],
-      // 3) 大砲の放物線砲弾 → 爆発樽① → 誘爆樽②連鎖！（砲弾がグリム頭上を越えて爆発樽①に直撃→海賊団を一網打尽！）
-      [9.55, 'barrelBomb', { id: 's4_b1', xOffset: -116, y: 0, width: 30, height: 34, blastRadius: 72, chainRadius: 148, touchDetonate: false }],
-      [9.55, 'barrelBomb', { id: 's4_b2', xOffset: -222, y: 0, width: 30, height: 34, blastRadius: 78, chainRadius: 148, chainDelayTicks: 10, touchDetonate: false }],
-      [9.55, 'bounce', { style: 'cannonball', sourceLook: 'cannon', vx: -275, vy0: 410, y: 0, gravity: 840, restitution: 0.85, maxBounces: 4, radius: 14, lead: 1.38, pierce: false, useTriggerX: true }],
-      // 4) 崩れる甲板 ＋ 直後の高速砲弾（跳ばずに甲板を落として残存船員を海へ！船長はHP2→1で霊体復帰！）
-      [12.90, 'collapse', { width: 102, delay: 0.36, style: 'deck' }],
-      [13.56, 'shot', { style: 'cannonball', sourceLook: 'cannon', y: 12, height: 18, width: 20, vx: -360, lead: 1.05, pierce: false, useTriggerX: true, cueAtX: -50, survAtX: -50 }],
-      // 5) 見送り判断（グリム頭上を大砲の砲弾が通過）
-      [16.45, 'shot', { style: 'cannonball', sourceLook: 'cannon', y: 60, height: 22, width: 22, vx: -300, lead: 1.08, pierce: true, useTriggerX: true }],
-      // 6) 接触起爆の爆発樽（グリムは跳んで回避！早跳びで後続が樽に突っ込んで誘爆！）
-      [19.55, 'barrelBomb', { id: 's4_b3', xOffset: 0, y: 0, width: 28, height: 32, blastRadius: 48, chainRadius: 120, touchDetonate: true, cueAtX: -124, survAtX: -58 }],
-      [19.55, 'barrelBomb', { id: 's4_b4', xOffset: -94, y: 0, width: 28, height: 32, blastRadius: 76, chainRadius: 135, chainDelayTicks: 10, touchDetonate: false }],
-      // 7) 船長決着①: 大砲の高空砲弾（通過直後のジャンプで残った船長を空中で撃ち抜く！）
-      [21.85, 'shot', { style: 'cannonball', sourceLook: 'cannon', y: 58, height: 22, width: 22, vx: -285, lead: 1.08, pierce: true, useTriggerX: true, cueAtX: 32, survivalCue: null }],
-      // 8) 船長決着②: 早跳び甲板の穴（通常回避は船長も渡る。早跳びで船長を海へ叩き落とす！）
-      [24.30, 'pit', { width: 56, kind: 'deck', cueAtX: -115, survAtX: -28 }],
+      // 1) 前方から転がる大樽（早跳びで後衛ボーリング！）
+      [1.85, 'roller', { style: 'barrel', vx: -370, radius: 14, lead: 1.08, pierce: false, useTriggerX: true, cueAtX: -130, survAtX: -46 }],
+      // 2) シーソー甲板 ＋ 大砲の高空砲弾！
+      [4.10, 'seesaw', { width: 124, maxLift: 34, launchVy: 425, torqueGain: 12.5, heroWeight: 1.7 }],
+      [4.50, 'shot', { style: 'cannonball', sourceLook: 'cannon', y: 64, height: 22, width: 22, vx: -295, lead: 1.08, pierce: true, useTriggerX: true }],
+      // 3) 放物線砲弾 → 爆発樽① → 誘爆樽②連鎖！
+      [6.85, 'barrelBomb', { id: 's4_b1', xOffset: -102, y: 0, width: 30, height: 34, blastRadius: 72, blastTicks: 12, chainRadius: 148, touchDetonate: false }],
+      [6.85, 'barrelBomb', { id: 's4_b2', xOffset: -206, y: 0, width: 30, height: 34, blastRadius: 76, blastTicks: 12, chainRadius: 148, chainDelayTicks: 14, touchDetonate: false }],
+      [6.85, 'bounce', { style: 'cannonball', sourceLook: 'cannon', vx: -275, vy0: 410, y: 0, gravity: 840, restitution: 0.85, maxBounces: 4, radius: 14, lead: 1.38, pierce: false, useTriggerX: true }],
+      // 4) 崩れる甲板 ＋ 着地後の高速砲弾（船長がリスポーン後に共に跳べる間隔で終盤決戦へ繋ぐ！）
+      [8.75, 'collapse', { width: 108, delay: 0.30, style: 'deck' }],
+      [10.05, 'shot', { style: 'cannonball', sourceLook: 'cannon', y: 12, height: 18, width: 20, vx: -365, lead: 1.02, pierce: false, useTriggerX: true, cueAtX: -50, survAtX: -50 }],
+      // 5) 見送り判断（頭上の砲弾）
+      [11.95, 'shot', { style: 'cannonball', sourceLook: 'cannon', y: 60, height: 22, width: 22, vx: -305, lead: 1.04, pierce: true, useTriggerX: true }],
+      // 6) 低空の大樽回避（船長との駆け引き！）
+      [14.05, 'roller', { style: 'barrel', vx: -365, radius: 14, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: -50, survAtX: -50 }],
+      // 7) 終盤の接触起爆・爆発樽連鎖！（通常跳びなら回避、早跳びで誘爆狙いも可能！）
+      [16.45, 'barrelBomb', { id: 's4_b3', xOffset: 0, y: 0, width: 28, height: 32, blastRadius: 34, blastTicks: 12, chainRadius: 125, touchDetonate: true, cueAtX: -54, survAtX: -54 }],
+      [16.45, 'barrelBomb', { id: 's4_b4', xOffset: -94, y: 0, width: 28, height: 32, blastRadius: 74, blastTicks: 12, chainRadius: 135, chainDelayTicks: 14, touchDetonate: false }],
+      // 8) 船長決着: 早跳び甲板の穴（船長を海へ叩き落とす！）
+      [18.65, 'pit', { width: 72, kind: 'deck', cueAtX: -128, survAtX: -24 }],
       // 9) 脱出の転がる樽
-      [26.05, 'roller', { style: 'barrel', vx: -360, radius: 14, lead: 1.10, pierce: false, useTriggerX: true, cueAtX: -50, survAtX: -50 }],
+      [20.20, 'roller', { style: 'barrel', vx: -365, radius: 14, lead: 1.06, pierce: false, useTriggerX: true, cueAtX: -50, survAtX: -50 }],
     ],
   },
 
   // =========================================================================
-  // STAGE 5: 東洋の皇帝陵 [Ver.5.0] (死者3体, HP 2・3・3 = 計8)
-  // 主力: 飛来する槍、連続する矢、巨大石像(口発射＆落下)、ドミノ石柱、巨大ブーメラン、罠起動スイッチ
-  // 天井トゲ依存0%！複数生存タイミングから攻撃タイミングを選ぶ精密パズルアクション！
+  // STAGE 5: 東洋の皇帝陵 [Ver.5.1] (死者3体, HP 2・3・3 = 計8)
+  // 62%決着を解消！8HPをブーメラン②・崩れる床・最終高空槍まで引き伸ばす！
   // =========================================================================
   {
     name: '東洋の皇帝陵',
     loot: '皇帝の翡翠の玉璽',
-    speed: 320,
-    seconds: 29.4,
+    speed: 328,
+    seconds: 23.6,
     color: ['#22171c', '#573238', '#edc283', '#86443f'],
     theme: 'palace',
     lane: 446,
@@ -238,41 +231,41 @@ const chapters = [
     ],
     intro: '玉璽を奪った途端、皇帝と武将が迫り来る。巨大ブーメランと罠起動スイッチのタイミングを見極めろ！',
     course: [
-      // 1) 水平に飛来する槍（高速・非貫通: 通常回避で全員助かる、早跳びで武将を1ダメ削る！）
-      [2.55, 'shot', { style: 'spear', y: 14, height: 12, width: 48, vx: -365, lead: 1.08, pierce: false, useTriggerX: true, cueAtX: -140, survAtX: -46 }],
-      // 2) 往復する巨大ブーメラン！（高空で往路通過→通過直後ジャンプでキョンシーを1ダメ迎撃！）
-      [5.55, 'boomerang', { style: 'boomerang', y: 58, width: 36, height: 22, vx: -430, accelX: 280, returnYDelta: -36, lead: 0.90, pierce: false, useTriggerX: true, cueAtX: 38, survivalCue: null }],
-      // 3) 低空の矢 ＋ 罠起動スイッチ → 後方ドミノ石柱連鎖(2本)！（早跳び着地でスイッチを踏み2本ドミノが後衛を直撃！）
-      [8.60, 'shot', { style: 'arrow', y: 12, height: 11, width: 34, vx: -365, lead: 1.05, pierce: false, useTriggerX: true, cueAtX: -140, survAtX: -46 }],
-      [8.94, 'dominoChain', { id: 's5_domA', count: 2, gapFromHere: 176, spacing: 64, dir: -1, height: 76, width: 16, fallTicks: 24, chainDelayTicks: 12 }],
-      [8.94, 'switch', { width: 52, heroOnly: true, targets: [{ kind: 'domino', id: 's5_domA_0' }] }],
-      // 4) 連続する矢（3連射！高→低→高の波状攻撃。低空矢の早跳びでキョンシー撃破！）
-      [12.10, 'shot', { style: 'arrow', y: 60, height: 12, width: 34, vx: -310, lead: 1.05, pierce: false, useTriggerX: true }],
-      [12.65, 'shot', { style: 'arrow', y: 14, height: 12, width: 34, vx: -365, lead: 1.05, pierce: false, useTriggerX: true, cueAtX: -135, survAtX: -46 }],
-      [13.45, 'shot', { style: 'arrow', y: 60, height: 12, width: 34, vx: -310, lead: 1.05, pierce: false, useTriggerX: true }],
-      // 5) 巨大石像の口から火球 ＋ 落下石像（走れば隙間に落下、跳んで武将・皇帝を石像へ迎撃！）
-      [16.35, 'shot', { style: 'fireball', sourceLook: 'statueMouth', y: 58, height: 20, width: 26, vx: -295, lead: 1.08, pierce: false, useTriggerX: true, cueAtX: 32, survivalCue: null }],
-      [18.85, 'drop', { style: 'statue', targetGap: 140, hitSec: 18.85, width: 34, height: 44, gravity: 820, fireOffsets: [0, 22], offsetStepX: -82, useTriggerX: true, cueAtX: -120, survivalCue: null }],
-      // 6) 巨大ブーメラン第2波（低空で往路→早跳び回避で後続を薙ぎ、復路は高空へ戻る！）
-      [21.75, 'boomerang', { style: 'boomerang', y: 16, width: 36, height: 22, vx: -435, accelX: 280, returnYDelta: 44, lead: 0.90, pierce: true, useTriggerX: true, cueAtX: -140, survAtX: -46 }],
-      // 7) 崩れる石床 ＋ 直後の高速槍（跳ばずにダメージ → 槍ジャンプ！）
-      [24.55, 'collapse', { width: 92, delay: 0.36, style: 'stone' }],
-      [25.25, 'shot', { style: 'spear', y: 14, height: 12, width: 48, vx: -365, lead: 1.05, pierce: true, useTriggerX: true, cueAtX: -52, survAtX: -52 }],
-      // 8) 終盤の仕上げ: 高空の槍（通過直後ジャンプで粘る皇帝の残りHPを一撃粉砕！）
-      [27.40, 'shot', { style: 'spear', y: 58, height: 12, width: 48, vx: -295, lead: 1.08, pierce: true, useTriggerX: true, cueAtX: 78, survivalCue: null }],
+      // 1) 水平に飛来する槍（早跳びで武将を1ダメ！）
+      [1.85, 'shot', { style: 'spear', y: 14, height: 12, width: 48, vx: -370, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: -140, survAtX: -46 }],
+      // 2) 往復する巨大ブーメラン①（通過直後ジャンプでキョンシーを1ダメ！）
+      [4.25, 'boomerang', { style: 'boomerang', y: 58, width: 36, height: 22, vx: -435, accelX: 280, returnYDelta: -36, lead: 0.90, pierce: false, useTriggerX: true, cueAtX: 38, survivalCue: null }],
+      // 3) 低空矢 ＋ 罠起動スイッチ → 後方ドミノ石柱連鎖(2本)！
+      [6.65, 'shot', { style: 'arrow', y: 12, height: 11, width: 34, vx: -370, lead: 1.02, pierce: false, useTriggerX: true, cueAtX: -140, survAtX: -46 }],
+      [6.96, 'dominoChain', { id: 's5_domA', count: 2, gapFromHere: 176, spacing: 64, dir: -1, height: 76, width: 16, fallTicks: 24, chainDelayTicks: 12 }],
+      [6.96, 'switch', { width: 52, heroOnly: true, targets: [{ kind: 'domino', id: 's5_domA_0' }] }],
+      // 4) 連続する矢（3連射: 高→低→高。低空矢の回避テンポ！）
+      [9.35, 'shot', { style: 'arrow', y: 60, height: 12, width: 34, vx: -315, lead: 1.02, pierce: false, useTriggerX: true }],
+      [9.90, 'shot', { style: 'arrow', y: 14, height: 12, width: 34, vx: -370, lead: 1.02, pierce: false, useTriggerX: true, cueAtX: -46, survAtX: -46 }],
+      [10.60, 'shot', { style: 'arrow', y: 60, height: 12, width: 34, vx: -315, lead: 1.02, pierce: false, useTriggerX: true }],
+      // 5) 巨大石像の口から火球（空中迎撃で1ダメ！）
+      [12.85, 'shot', { style: 'fireball', sourceLook: 'statueMouth', y: 58, height: 20, width: 26, vx: -300, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: 32, survivalCue: null }],
+      // 6) 落下石像（単発落下で1体だけ削る！）
+      [15.00, 'drop', { style: 'statue', targetGap: 140, hitSec: 15.00, width: 34, height: 44, gravity: 820, fireOffsets: [0], offsetStepX: -82, useTriggerX: true, cueAtX: -120, survivalCue: null }],
+      // 7) 巨大ブーメラン第2波（低空往路を早跳び回避で後衛を薙ぐ！）
+      [17.35, 'boomerang', { style: 'boomerang', y: 16, width: 36, height: 22, vx: -440, accelX: 280, returnYDelta: 44, lead: 0.90, pierce: true, useTriggerX: true, cueAtX: -140, survAtX: -46 }],
+      // 8) 崩れる石床 ＋ 直後の高速槍
+      [19.65, 'collapse', { width: 92, delay: 0.36, style: 'stone' }],
+      [20.30, 'shot', { style: 'spear', y: 14, height: 12, width: 48, vx: -370, lead: 1.02, pierce: true, useTriggerX: true, cueAtX: -52, survAtX: -52 }],
+      // 9) 終盤の仕上げ: 高空の槍（粘る皇帝を一撃粉砕！）
+      [22.15, 'shot', { style: 'spear', y: 58, height: 12, width: 48, vx: -300, lead: 1.04, pierce: true, useTriggerX: true, cueAtX: 78, survivalCue: null }],
     ],
   },
 
   // =========================================================================
-  // STAGE 6: 凍りついた古代墳墓 [Ver.5.0] (死者5体, HP 1・1・2・2・3 = 計9)
-  // 主力: 氷柱の雨、巨大雪玉(巻き込み成長)、滑る氷床、崩れる氷床、強風、バネ床
-  // 天井トゲ依存0%！氷床の加速、強風の空中押し流し、バネ床の空中分離を駆使する地形パズル！
+  // STAGE 6: 凍りついた古代墳墓 [Ver.5.1] (死者5体, HP 1・1・2・2・3 = 計9)
+  // 滑る氷床・強風・バネ床・成長雪玉をノンストップで繋ぎ、終盤85%+で族長決着！
   // =========================================================================
   {
     name: '凍りついた古代墳墓',
     loot: '伝説の青い宝石',
-    speed: 324,
-    seconds: 29.4,
+    speed: 332,
+    seconds: 23.6,
     color: ['#101a2c', '#264861', '#a8d9f3', '#446e86'],
     theme: 'ice',
     lane: 478,
@@ -285,42 +278,41 @@ const chapters = [
     ],
     intro: '青い宝石を抜くと氷の墳墓が吹雪いた。滑る氷床と強風、巨大雪玉でヴァイキング軍団を翻弄しろ！',
     course: [
-      // 1) 高空・非貫通の氷の矢（序盤は1体だけ狙撃！いきなり大量全滅しない構成）
-      [2.50, 'shot', { style: 'arrow', y: 58, height: 12, width: 36, vx: -290, lead: 1.08, pierce: false, useTriggerX: true, cueAtX: 30, survivalCue: null }],
-      // 2) 強風ゾーン①(向かい風) ＋ 氷柱の雨（ジャンプすると強風で空中軌道が変わり氷柱に直撃！）
-      [5.35, 'wind', { width: 320, windVx: -105, yMin: 4, yMax: 210 }],
-      [6.15, 'drop', { style: 'icicle', targetGap: 148, hitSec: 6.15, width: 22, height: 38, gravity: 840, fireOffsets: [0], offsetStepX: -72, useTriggerX: true, cueAtX: -120, survivalCue: null }],
-      // 3) 転がる巨大雪玉①（敵を巻き込むたびに巨大化！通常回避は全員跳び越す、早跳びで後続を巻き込む！）
-      [9.40, 'roller', { style: 'snowball', vx: -368, radius: 14, lead: 1.08, pierce: true, growOnHit: true, useTriggerX: true, cueAtX: -145, survAtX: -46 }],
-      // 4) 滑る氷床① ＋ 崩れる氷床 ＋ 直後の低空氷矢（通常回避だと後続を救出してしまう駆け引き！）
-      [12.15, 'iceSlip', { width: 115, speedDelta: 82 }],
-      [13.20, 'collapse', { width: 68, delay: 0.44, style: 'ice' }],
-      [13.94, 'shot', { style: 'arrow', y: 12, height: 11, width: 34, vx: -368, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: -50, survAtX: -50 }],
-      // 5) バネ床 → 空中分離 ＋ 十分な着地後の低空氷矢！（バネ床がグリムと死者を時間差で打ち上げ、矢が後続を貫く！）
-      [16.00, 'spring', { width: 36, impulse: 445 }],
-      [17.65, 'shot', { style: 'arrow', y: 14, height: 12, width: 36, vx: -368, lead: 1.04, pierce: true, useTriggerX: true, cueAtX: -142, survAtX: -50 }],
-      // 6) 滑る氷床② ＋ 巨大雪玉②（滑る氷で加速しながら巨大雪玉を早跳び！後続の族長・戦士を雪だるまに！）
-      [20.15, 'iceSlip', { width: 110, speedDelta: 82 }],
-      [21.25, 'roller', { style: 'snowball', vx: -368, radius: 14, lead: 1.08, pierce: true, growOnHit: true, useTriggerX: true, cueAtX: -145, survAtX: -46 }],
-      // 7) 強風ゾーン② ＋ 氷柱の雨②（強風で空中の族長を押し戻し氷柱直撃！）
-      [23.80, 'wind', { width: 300, windVx: -105, yMin: 4, yMax: 210 }],
-      [24.60, 'drop', { style: 'icicle', targetGap: 148, hitSec: 24.60, width: 22, height: 40, gravity: 840, fireOffsets: [0], offsetStepX: -76, useTriggerX: true, cueAtX: -120, survivalCue: null }],
-      // 8) 終盤の高空氷矢 ＋ 脱出の低空氷矢（通過後の空中狙撃で残った族長へトドメ！）
-      [26.95, 'shot', { style: 'arrow', y: 58, height: 12, width: 36, vx: -295, lead: 1.06, pierce: true, useTriggerX: true, cueAtX: 88, survivalCue: null }],
-      [28.35, 'shot', { style: 'arrow', y: 12, height: 11, width: 34, vx: -368, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: -48, survAtX: -48 }],
+      // 1) 高空・非貫通の氷の矢（先頭1体だけ狙撃）
+      [1.85, 'shot', { style: 'arrow', y: 58, height: 12, width: 36, vx: -295, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: 30, survivalCue: null }],
+      // 2) 強風ゾーン① ＋ 氷柱の雨
+      [3.95, 'wind', { width: 290, windVx: -105, yMin: 4, yMax: 210 }],
+      [4.65, 'drop', { style: 'icicle', targetGap: 148, hitSec: 4.65, width: 22, height: 38, gravity: 840, fireOffsets: [0], offsetStepX: -72, useTriggerX: true, cueAtX: -120, survivalCue: null }],
+      // 3) 転がる巨大雪玉①（1体巻き込み）
+      [6.85, 'roller', { style: 'snowball', vx: -372, radius: 13, lead: 1.06, pierce: false, growOnHit: true, useTriggerX: true, cueAtX: -145, survAtX: -46 }],
+      // 4) 滑る氷床① ＋ 崩れる氷床 ＋ 直後の低空氷矢
+      [9.00, 'iceSlip', { width: 115, speedDelta: 82 }],
+      [9.95, 'collapse', { width: 68, delay: 0.44, style: 'ice' }],
+      [10.65, 'shot', { style: 'arrow', y: 12, height: 11, width: 34, vx: -372, lead: 1.02, pierce: false, useTriggerX: true, cueAtX: -50, survAtX: -50 }],
+      // 5) バネ床 → 空中分離 ＋ 低空氷矢
+      [12.40, 'spring', { width: 36, impulse: 445 }],
+      [13.90, 'shot', { style: 'arrow', y: 14, height: 12, width: 36, vx: -372, lead: 1.02, pierce: true, useTriggerX: true, cueAtX: -142, survAtX: -50 }],
+      // 6) 滑る氷床② ＋ 巨大雪玉②（成長雪玉で残党を一気に巻き込む！）
+      [15.85, 'iceSlip', { width: 110, speedDelta: 82 }],
+      [16.85, 'roller', { style: 'snowball', vx: -372, radius: 14, lead: 1.06, pierce: true, growOnHit: true, useTriggerX: true, cueAtX: -145, survAtX: -46 }],
+      // 7) 強風ゾーン② ＋ 氷柱の雨②（族長を空中へ押し流して直撃！）
+      [18.45, 'wind', { width: 280, windVx: -105, yMin: 4, yMax: 210 }],
+      [19.15, 'drop', { style: 'icicle', targetGap: 148, hitSec: 19.15, width: 22, height: 40, gravity: 840, fireOffsets: [0], offsetStepX: -76, useTriggerX: true, cueAtX: -120, survivalCue: null }],
+      // 8) 終盤の高空氷矢 ＋ 余裕ある着地後の脱出低空氷矢（族長への最終トドメ！）
+      [20.95, 'shot', { style: 'arrow', y: 58, height: 12, width: 36, vx: -300, lead: 1.02, pierce: true, useTriggerX: true, cueAtX: 88, survivalCue: null }],
+      [22.55, 'shot', { style: 'arrow', y: 12, height: 11, width: 34, vx: -372, lead: 1.02, pierce: false, useTriggerX: true, cueAtX: -48, survAtX: -48 }],
     ],
   },
 
   // =========================================================================
-  // STAGE 7: 冥界の王墓 [Ver.5.0] (死者4体, HP 2・2・3・3 = 計10)
-  // 主力: 火の玉、火柱、放物線溶岩弾、回転火炎棒、地中からの巨大な手、間欠泉、溶岩の波
-  // 天井トゲ依存0%！間欠泉の強制浮上、回転火炎棒、溶岩の波、巨大な手が畳み掛ける超疾走ステージ！
+  // STAGE 7: 冥界の王墓 [Ver.5.1] (死者4体, HP 2・2・3・3 = 計10)
+  // 超疾走25.2秒！間欠泉・回転火炎棒・溶岩の波・巨大な手を連続展開し90%+で冥界の王を撃破！
   // =========================================================================
   {
     name: '冥界の王墓',
     loot: '黒曜石の秘宝',
-    speed: 334,
-    seconds: 30.8,
+    speed: 340,
+    seconds: 25.2,
     color: ['#21151d', '#4c2930', '#f7a363', '#663c43'],
     theme: 'lava',
     lane: 472,
@@ -332,41 +324,40 @@ const chapters = [
     ],
     intro: '黒曜石を掴んだ瞬間、冥界が噴火した！間欠泉・回転火炎棒・溶岩の波をくぐり冥界の王を撃破しろ！',
     course: [
-      // 1) 水平・高速の火の玉（通常回避は全員跳び越す、早跳びで死刑執行人を1ダメ削る！）
-      [2.45, 'shot', { style: 'fireball', y: 15, height: 20, width: 28, vx: -375, lead: 1.08, pierce: false, useTriggerX: true, cueAtX: -145, survAtX: -46 }],
-      // 2) 地中から飛び出す巨大な手（通常回避で全員飛び越し、早跳びで後続を掴ませる！）
-      [5.35, 'hand', { width: 36, openH: 42, activeOffset: -0.06, duration: 0.36, period: 260, cueAtX: -125, survAtX: -72 }],
-      // 3) 間欠泉（短時間噴出でグリムを空中分離！）＋ 直後の高空火の玉（通過後ジャンプで空中迎撃！）
-      [8.20, 'geyser', { width: 40, activeOffset: -0.05, duration: 0.14, period: 260, maxH: 132, impulse: 445 }],
-      [9.55, 'shot', { style: 'fireball', y: 60, height: 20, width: 28, vx: -305, lead: 1.08, pierce: false, useTriggerX: true, cueAtX: 40, survivalCue: null }],
-      // 4) 高空・回転火炎棒（地上走行は全員通過、通過直後のジャンプで後衛を回転炎に当てられる！）
-      [12.40, 'firebar', { pivotY: 112, armLen: 58, orbs: 4, orbR: 8, period: 170, hitOffset: 0.44, dir: 1, cueAtX: 34, survivalCue: null }],
-      // 5) 放物線を描く溶岩弾（大アーチでグリム頭上通過→通過直後ジャンプで空中迎撃！）
-      [15.30, 'bounce', { style: 'lavaBall', vx: -315, vy0: 425, y: 0, gravity: 840, restitution: 0.90, maxBounces: 5, radius: 13, lead: 1.40, pierce: true, useTriggerX: true, cueAtX: 45, survivalCue: null }],
-      // 6) 溶岩の波（前方から3連の波状噴火！跳び越せる高さ44px。通常回避で全員越え、早跳びで後続を焼く！）
-      [18.25, 'lavaWave', { count: 3, spacing: -66, width: 30, maxH: 44, period: 260, activeOffset: -0.06, stepOffset: 0.08, duration: 0.34, cueAtX: -125, survAtX: -56 }],
-      // 7) 溶岩弾の雨（3連落下！走れば隙間に落ちる、跳ぶと空中で魔術師＆冥界の王を迎撃！）
-      [21.45, 'drop', { style: 'ember', targetGap: 112, hitSec: 21.45, width: 28, height: 34, gravity: 850, fireOffsets: [0, 14, 28], offsetStepX: -92, useTriggerX: true, cueAtX: -125, survivalCue: null }],
-      // 8) 崩れる溶岩橋 ＋ 直後の高速火の玉（通常回避だと後続が穴を跳び越す！）
-      [24.20, 'collapse', { width: 88, delay: 0.34, style: 'stone' }],
-      [24.84, 'shot', { style: 'fireball', y: 15, height: 20, width: 28, vx: -375, lead: 1.05, pierce: true, useTriggerX: true, cueAtX: -52, survAtX: -52 }],
-      // 9) 地中からの巨大な手② ＋ 冥界の王への二連高空火の玉（粘る冥界の王を焼き尽くして脱出！）
-      [26.60, 'shot', { style: 'fireball', y: 58, height: 20, width: 28, vx: -305, lead: 1.06, pierce: true, useTriggerX: true, cueAtX: 88, survivalCue: null }],
-      [28.05, 'hand', { width: 36, openH: 42, activeOffset: -0.06, duration: 0.36, period: 260, cueAtX: -125, survAtX: -72 }],
-      [29.55, 'shot', { style: 'fireball', y: 58, height: 20, width: 28, vx: -305, lead: 1.06, pierce: true, useTriggerX: true, cueAtX: 84, survivalCue: null }],
+      // 1) 水平・高速の火の玉（早跳びで1ダメ）
+      [1.80, 'shot', { style: 'fireball', y: 15, height: 20, width: 28, vx: -380, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: -145, survAtX: -46 }],
+      // 2) 地中から飛び出す巨大な手①
+      [4.05, 'hand', { width: 36, openH: 42, activeOffset: -0.06, duration: 0.36, period: 260, cueAtX: -125, survAtX: -72 }],
+      // 3) 間欠泉 ＋ 直後の高空火の玉
+      [6.30, 'geyser', { width: 40, activeOffset: -0.05, duration: 0.14, period: 260, maxH: 132, impulse: 445 }],
+      [7.55, 'shot', { style: 'fireball', y: 60, height: 20, width: 28, vx: -310, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: 40, survivalCue: null }],
+      // 4) 高空・回転火炎棒
+      [9.85, 'firebar', { pivotY: 112, armLen: 58, orbs: 4, orbR: 8, period: 170, hitOffset: 0.44, dir: 1, cueAtX: 34, survivalCue: null }],
+      // 5) 放物線溶岩弾
+      [12.15, 'bounce', { style: 'lavaBall', vx: -320, vy0: 425, y: 0, gravity: 840, restitution: 0.90, maxBounces: 5, radius: 13, lead: 1.36, pierce: true, useTriggerX: true, cueAtX: 45, survivalCue: null }],
+      // 6) 溶岩の波（3連噴火！）
+      [14.55, 'lavaWave', { count: 3, spacing: -66, width: 30, maxH: 44, period: 260, activeOffset: -0.06, stepOffset: 0.08, duration: 0.34, cueAtX: -125, survAtX: -56 }],
+      // 7) 溶岩弾の雨
+      [17.05, 'drop', { style: 'ember', targetGap: 112, hitSec: 17.05, width: 28, height: 34, gravity: 850, fireOffsets: [0, 14, 28], offsetStepX: -92, useTriggerX: true, cueAtX: -125, survivalCue: null }],
+      // 8) 崩れる溶岩橋 ＋ 直後の高速火の玉
+      [19.25, 'collapse', { width: 88, delay: 0.34, style: 'stone' }],
+      [19.86, 'shot', { style: 'fireball', y: 15, height: 20, width: 28, vx: -380, lead: 1.02, pierce: true, useTriggerX: true, cueAtX: -52, survAtX: -52 }],
+      // 9) 冥界の王への最終ラッシュ：高空火の玉 → 巨大な手② → 決着の火の玉！
+      [21.25, 'shot', { style: 'fireball', y: 58, height: 20, width: 28, vx: -310, lead: 1.02, pierce: true, useTriggerX: true, cueAtX: 88, survivalCue: null }],
+      [22.75, 'hand', { width: 36, openH: 42, activeOffset: -0.06, duration: 0.36, period: 260, cueAtX: -125, survAtX: -72 }],
+      [24.15, 'shot', { style: 'fireball', y: 58, height: 20, width: 28, vx: -310, lead: 1.02, pierce: true, useTriggerX: true, cueAtX: 84, survivalCue: null }],
     ],
   },
 
   // =========================================================================
-  // FINAL STAGE: 死者たちの大逆襲 [Ver.5.0] (死者8体, HP 2・1・1・2・2・1・3・3 = 計15)
-  // 全ステージの名物トラップ＆連鎖ギミック総決算！
-  // 序盤の数回で全滅しない設計。集団撃退の爽快感＋高HPボス(皇帝・王)との最終決戦＋短い劇的脱出！
+  // FINAL STAGE: 死者たちの大逆襲 [Ver.5.1] (死者8体, HP 2・1・1・2・2・1・3・3 = 計15)
+  // 63%決着を解消！全ステージ名物ギミックを28.0秒の怒涛の連続展開で繋ぎ、85%+で王を撃破！
   // =========================================================================
   {
     name: '死者たちの大逆襲',
     loot: 'グリムの財宝',
-    speed: 338,
-    seconds: 34.8,
+    speed: 346,
+    seconds: 27.4,
     color: ['#201626', '#49334a', '#f3cc72', '#76566d'],
     theme: 'vault',
     lane: 494,
@@ -382,34 +373,34 @@ const chapters = [
     ],
     intro: 'ここは秘密の宝物庫。世界中で恨みを買った8体の死者が集結した！全ギミック総動員で大逆転だ！',
     course: [
-      // 1) 【ST1名物】高空・非貫通の矢（1体だけ狙撃！序盤の一撃全滅を完全防止）
-      [2.45, 'shot', { style: 'arrow', y: 58, height: 14, width: 38, vx: -300, lead: 1.08, pierce: false, useTriggerX: true, cueAtX: 28, survivalCue: null }],
-      // 2) 【ST1名物】巨大岩 → ドミノ石柱(2本)連鎖！（岩が石柱に激突して後方へドミノ連鎖！序盤の一気全滅を防ぐ）
-      [5.35, 'dominoChain', { id: 'f_domA', count: 2, gapFromHere: 44, spacing: 80, dir: -1, height: 68, width: 16, fallTicks: 24, chainDelayTicks: 18 }],
-      [5.35, 'roller', { style: 'boulder', vx: -378, radius: 14, lead: 1.12, pierce: false, useTriggerX: true, cueAtX: -148, survAtX: -50 }],
-      // 3) 【ST2名物】流砂 ＋ 巨大蛇（隊列を詰めて早跳びで噛ませる！）
-      [8.20, 'quicksand', { width: 112, speedDelta: -85 }],
-      [9.40, 'snake', { width: 36, openH: 42, activeOffset: 0.04, duration: 0.36, period: 260, cueAtX: -128, survAtX: -72 }],
-      // 4) 【ST4名物】大砲砲弾 → 爆発樽① → 誘爆樽②連鎖！（砲弾が樽①を直撃し大誘爆！後衛ボスは生き残る）
-      [12.50, 'barrelBomb', { id: 'f_b1', xOffset: -116, y: 0, width: 30, height: 34, blastRadius: 68, chainRadius: 145, touchDetonate: false }],
-      [12.50, 'barrelBomb', { id: 'f_b2', xOffset: -222, y: 0, width: 30, height: 34, blastRadius: 70, chainRadius: 145, chainDelayTicks: 10, touchDetonate: false }],
-      [12.50, 'bounce', { style: 'cannonball', sourceLook: 'cannon', vx: -285, vy0: 410, y: 0, gravity: 840, restitution: 0.85, maxBounces: 4, radius: 14, lead: 1.38, pierce: true, useTriggerX: true }],
-      // 5) 【ST5名物】巨大ブーメラン往復（低空往路を早跳びで後続へ通し、復路は高空へ戻る！）
-      [15.85, 'boomerang', { style: 'boomerang', y: 16, width: 36, height: 22, vx: -440, accelX: 280, returnYDelta: 44, lead: 0.90, pierce: true, useTriggerX: true, cueAtX: -148, survAtX: -52 }],
-      // 6) 【ST6名物】強風 ＋ 氷柱の雨（走れば隙間に落下、強風ジャンプで空中迎撃！）
-      [18.80, 'wind', { width: 300, windVx: -105, yMin: 4, yMax: 210 }],
-      [19.55, 'drop', { style: 'icicle', targetGap: 108, hitSec: 19.55, width: 22, height: 40, gravity: 850, fireOffsets: [0, 22], offsetStepX: -72, useTriggerX: true, cueAtX: -128, survivalCue: null }],
-      // 7) 【宝物庫名物】波打つ幽霊の群れ（空中を波状に飛来！通過直後の空中迎撃でボス陣を削る！）
-      [22.45, 'ghostSwarm', { style: 'ghostSwarm', y: 66, width: 28, height: 26, vx: -290, waveAmp: 16, waveFreq: 0.11, fireOffsets: [0, 18], lead: 1.06, pierce: true, useTriggerX: true, cueAtX: 46, survivalCue: null }],
-      // 8) 【ST7名物】間欠泉 ＋ 崩れる宝物庫の床 ＋ 高速槍（通常回避だとボス陣を救出してしまう！）
-      [25.30, 'geyser', { width: 40, activeOffset: 0.02, duration: 0.14, period: 260, maxH: 130, impulse: 445 }],
-      [26.75, 'collapse', { width: 88, delay: 0.34, style: 'stone' }],
-      [27.40, 'shot', { style: 'spear', y: 15, height: 12, width: 48, vx: -380, lead: 1.05, pierce: true, useTriggerX: true, cueAtX: -54, survAtX: -54 }],
-      // 9) 【最終決戦】巨大な手 ＋ 跳ねる骸骨の頭（最後尾のHP3皇帝・冥界の王を完全撃破！）
-      [30.15, 'hand', { width: 36, openH: 42, activeOffset: 0.04, duration: 0.36, period: 260, cueAtX: -128, survAtX: -72 }],
-      [32.15, 'bounce', { style: 'skull', vx: -320, vy0: 420, y: 0, gravity: 840, restitution: 0.90, maxBounces: 5, radius: 14, lead: 1.40, pierce: true, useTriggerX: true, cueAtX: 145, survivalCue: null }],
-      // 10) 【劇的脱出】ゴール直前の早跳び落とし穴（全撃退後すぐ出口！）
-      [33.70, 'pit', { width: 58, kind: 'deck', cueAtX: -110, survAtX: -28 }],
+      // 1) 【ST1名物】高空・非貫通の矢（ファラオ1体だけ狙撃！）
+      [1.85, 'shot', { style: 'arrow', y: 58, height: 14, width: 38, vx: -305, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: 28, survivalCue: null }],
+      // 2) 【ST1名物】巨大岩 → ドミノ石柱(2本)連鎖！（前衛を爽快に巻き込みつつ後衛ボスは温存！）
+      [4.10, 'dominoChain', { id: 'f_domA', count: 2, gapFromHere: 30, spacing: 46, dir: -1, height: 50, width: 16, fallTicks: 22, chainDelayTicks: 16 }],
+      [4.10, 'roller', { style: 'boulder', vx: -382, radius: 14, lead: 1.08, pierce: false, useTriggerX: true, cueAtX: -148, survAtX: -50 }],
+      // 3) 【ST2名物】流砂 ＋ 巨大蛇
+      [6.35, 'quicksand', { width: 112, speedDelta: -85 }],
+      [7.45, 'snake', { width: 36, openH: 42, activeOffset: 0.04, duration: 0.36, period: 260, cueAtX: -128, survAtX: -72 }],
+      // 4) 【ST4名物】大砲砲弾 → 爆発樽① → 誘爆樽②連鎖！（時間差誘爆で中衛を一掃、皇帝＆王は終盤へ！）
+      [9.75, 'barrelBomb', { id: 'f_b1', xOffset: -78, y: 0, width: 30, height: 34, blastRadius: 50, blastTicks: 12, chainRadius: 132, touchDetonate: false }],
+      [9.75, 'barrelBomb', { id: 'f_b2', xOffset: -158, y: 0, width: 30, height: 34, blastRadius: 52, blastTicks: 12, chainRadius: 132, chainDelayTicks: 15, touchDetonate: false }],
+      [9.75, 'bounce', { style: 'cannonball', sourceLook: 'cannon', vx: -290, vy0: 410, y: 0, gravity: 840, restitution: 0.85, maxBounces: 4, radius: 14, lead: 1.34, pierce: false, useTriggerX: true }],
+      // 5) 【ST5名物】巨大ブーメラン往復
+      [11.95, 'boomerang', { style: 'boomerang', y: 16, width: 36, height: 22, vx: -445, accelX: 280, returnYDelta: 44, lead: 0.90, pierce: true, useTriggerX: true, cueAtX: -148, survAtX: -52 }],
+      // 6) 【ST6名物】強風 ＋ 氷柱の雨
+      [14.20, 'wind', { width: 280, windVx: -105, yMin: 4, yMax: 210 }],
+      [14.90, 'drop', { style: 'icicle', targetGap: 108, hitSec: 14.90, width: 22, height: 40, gravity: 850, fireOffsets: [0, 22], offsetStepX: -72, useTriggerX: true, cueAtX: -128, survivalCue: null }],
+      // 7) 【宝物庫名物】波打つ幽霊の群れ（皇帝を撃破し、冥界の王を残りHP1の最終決戦へ！）
+      [17.05, 'ghostSwarm', { style: 'ghostSwarm', y: 66, width: 28, height: 26, vx: -295, waveAmp: 16, waveFreq: 0.11, fireOffsets: [0], lead: 1.04, pierce: true, useTriggerX: true, cueAtX: 46, survivalCue: null }],
+      // 8) 【ST7名物】間欠泉 ＋ 崩れる宝物庫の床 ＋ 高速槍
+      [19.35, 'geyser', { width: 40, activeOffset: 0.02, duration: 0.14, period: 260, maxH: 130, impulse: 445 }],
+      [20.55, 'collapse', { width: 88, delay: 0.34, style: 'stone' }],
+      [21.18, 'shot', { style: 'spear', y: 15, height: 12, width: 48, vx: -385, lead: 1.02, pierce: true, useTriggerX: true, cueAtX: -54, survAtX: -54 }],
+      // 9) 【最終決戦】巨大な手 ＋ 跳ねる骸骨の頭（冥界の王の最終HPを撃ち抜く！）
+      [23.15, 'hand', { width: 36, openH: 42, activeOffset: 0.04, duration: 0.36, period: 260, cueAtX: -128, survAtX: -72 }],
+      [24.75, 'bounce', { style: 'skull', vx: -325, vy0: 420, y: 0, gravity: 840, restitution: 0.90, maxBounces: 5, radius: 14, lead: 1.36, pierce: true, useTriggerX: true, cueAtX: 145, survivalCue: null }],
+      // 10) 【劇的脱出】ゴール直前の早跳び落とし穴
+      [26.45, 'pit', { width: 58, kind: 'deck', cueAtX: -110, survAtX: -28 }],
     ],
   },
 ];

@@ -1,6 +1,6 @@
-import { PHYSICS } from './stages.js?v=20261203-1';
-import { trapState, spawnerTelegraph, groundAt, seesawHeightAt, geyserState, dominoBox } from './engine.js?v=20261203-1';
-import { assets, paintAsset } from './assets.js?v=20261203-1';
+import { PHYSICS } from './stages.js?v=20261204-1';
+import { trapState, spawnerTelegraph, groundAt, seesawHeightAt, geyserState, dominoBox } from './engine.js?v=20261204-1';
+import { assets, paintAsset } from './assets.js?v=20261204-1';
 
 export const VIEW = { width: 1120, height: 520, floor: 400 };
 const { width: W, height: H, floor: F } = VIEW;
@@ -198,73 +198,136 @@ function drawZones(ctx, stage, camera, time) {
       const h = Math.max(24, yBot - yTop);
       const dir = (z.windVx ?? -115) < 0 ? -1 : 1;
       ctx.save();
-      box(ctx, 'rgba(155, 228, 255, 0.09)', x, yTop, w, h);
-      ctx.strokeStyle = 'rgba(180, 238, 255, 0.35)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([6, 8]);
+      const wg = ctx.createLinearGradient(x, yTop, x + w, yTop);
+      wg.addColorStop(0, 'rgba(130, 224, 255, 0.04)');
+      wg.addColorStop(0.5, 'rgba(155, 232, 255, 0.14)');
+      wg.addColorStop(1, 'rgba(130, 224, 255, 0.04)');
+      box(ctx, wg, x, yTop, w, h);
+      ctx.strokeStyle = 'rgba(176, 240, 255, 0.36)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 7]);
       ctx.strokeRect(x, yTop, w, h);
       ctx.setLineDash([]);
-      // Animated wind streaks
-      ctx.strokeStyle = 'rgba(210, 245, 255, 0.65)';
-      ctx.lineWidth = 2;
-      for (let i = 0; i < 6; i++) {
-        const py = yTop + 14 + (i / 5) * (h - 28);
-        const shift = ((time * 220 * dir + i * 53) % w + w) % w;
+      // Smooth curved wind streamlines + blowing flakes
+      for (let i = 0; i < 7; i++) {
+        const py = yTop + 14 + (i / 6) * (h - 28);
+        const shift = ((time * 260 * dir + i * 57) % w + w) % w;
         const sx = x + shift;
-        const len = Math.min(36, Math.max(10, dir < 0 ? sx - x : x + w - sx));
+        const len = Math.min(48, Math.max(14, dir < 0 ? sx - x : x + w - sx));
+        const wave = Math.sin(time * 9 + i * 1.4) * 5;
+        ctx.strokeStyle = 'rgba(218, 248, 255, 0.72)';
+        ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(sx, py);
-        ctx.lineTo(sx + dir * len, py);
+        ctx.quadraticCurveTo(sx + dir * len * 0.5, py + wave, sx + dir * len, py);
         ctx.stroke();
-        polygon(ctx, '#d4f5ffaa', [
+        polygon(ctx, '#e2f9ffcc', [
           [sx + dir * len, py],
-          [sx + dir * (len - 7), py - 4],
-          [sx + dir * (len - 7), py + 4],
+          [sx + dir * (len - 8), py - 4],
+          [sx + dir * (len - 8), py + 4],
         ]);
+        // Drifting snow/dust specks
+        const fx = x + (((time * 185 * dir + i * 91) % w) + w) % w;
+        const fy = py + Math.cos(time * 7 + i) * 7;
+        circle(ctx, 'rgba(235, 250, 255, 0.72)', fx, fy, 1.8);
       }
       ctx.restore();
     } else if (z.kind === 'quicksand') {
-      box(ctx, '#b88b4a', x, top - 2, w, 16);
-      box(ctx, '#e2be76', x, top - 2, w, 4);
-      // Swirling sand ripples
-      ctx.strokeStyle = '#6e491f';
-      ctx.lineWidth = 2;
-      for (let sx = x + 12; sx < x + w - 10; sx += 26) {
-        const wave = Math.sin(time * 6 + sx * 0.08) * 3;
+      // Sunken swirling sand basin (non-lethal slow zone)
+      box(ctx, '#6e471d', x - 2, top - 1, w + 4, 20);
+      const sq = ctx.createLinearGradient(0, top - 2, 0, top + 18);
+      sq.addColorStop(0, '#e8c474');
+      sq.addColorStop(0.35, '#c49246');
+      sq.addColorStop(1, '#7a4d20');
+      box(ctx, sq, x, top - 2, w, 19);
+      // Inward-pulling sand eddies & sinking ripples
+      ctx.save();
+      ctx.strokeStyle = '#5c3512';
+      ctx.lineWidth = 1.8;
+      for (let sx = x + 16; sx < x + w - 12; sx += 28) {
+        const cy = top + 7;
+        const phase = (time * 3.2 + sx * 0.05) % 1;
+        const r = 10 * (1 - phase * 0.65);
         ctx.beginPath();
-        ctx.moveTo(sx - 8, top + 6 + wave * 0.5);
-        ctx.quadraticCurveTo(sx, top + 2 - wave * 0.5, sx + 8, top + 6 + wave * 0.5);
+        ctx.ellipse(sx, cy, r, r * 0.36, 0, 0, Math.PI * 1.6);
         ctx.stroke();
+        // Bubbling sand specks
+        const by = top + 3 - Math.abs(Math.sin(time * 5 + sx)) * 4;
+        circle(ctx, '#ffe29c99', sx + Math.sin(time * 4 + sx) * 4, by, 1.6);
       }
-      // Slow-down left chevrons
-      for (let sx = x + 18; sx < x + w - 12; sx += 34) {
-        polygon(ctx, '#5c3614cc', [[sx - 5, top + 10], [sx + 3, top + 6], [sx + 3, top + 14]]);
+      // Subtle downward sink triangles
+      for (let sx = x + 22; sx < x + w - 14; sx += 38) {
+        const dip = Math.sin(time * 6 + sx) * 1.5;
+        polygon(ctx, '#47250acc', [[sx - 5, top + 2 + dip], [sx + 5, top + 2 + dip], [sx, top + 9 + dip]]);
       }
+      ctx.restore();
     } else if (z.kind === 'conveyor') {
       const dir = (z.speedDelta ?? 95) >= 0 ? 1 : -1;
-      box(ctx, '#262230', x, top - 3, w, 14);
-      box(ctx, '#4f495e', x + 4, top - 1, w - 8, 10);
-      // Animated chevrons
-      const step = 22;
-      const offset = ((time * 95 * dir) % step + step) % step;
-      for (let sx = x + offset; sx < x + w - 6; sx += step) {
-        if (sx < x + 6) continue;
-        polygon(ctx, dir > 0 ? '#78f0c8' : '#ff9b7a', [
-          [sx + dir * 5, top + 4],
-          [sx - dir * 3, top],
-          [sx - dir * 3, top + 8],
+      const accent = dir > 0 ? '#3ef2ff' : '#ffc145';
+      const glow = dir > 0 ? 'rgba(62, 242, 255, 0.24)' : 'rgba(255, 193, 69, 0.24)';
+      // Mechanical housing & glow rim
+      box(ctx, '#16131f', x - 2, top - 5, w + 4, 18);
+      box(ctx, '#2b2838', x, top - 3, w, 14);
+      box(ctx, glow, x + 6, top - 5, w - 12, 3);
+      // Moving belt treads
+      const treadStep = 14;
+      const treadOff = ((time * 115 * dir) % treadStep + treadStep) % treadStep;
+      for (let sx = x + 8 + treadOff; sx < x + w - 8; sx += treadStep) {
+        box(ctx, '#454057', sx, top - 2, 3, 12);
+      }
+      // Bold color-coded directional chevrons (cyan >> forward, amber << reverse)
+      const step = 24;
+      const offset = ((time * 120 * dir) % step + step) % step;
+      for (let sx = x + offset; sx < x + w - 8; sx += step) {
+        if (sx < x + 10) continue;
+        polygon(ctx, accent, [
+          [sx + dir * 6, top + 4],
+          [sx - dir * 3, top - 1],
+          [sx - dir * 3, top + 9],
+        ], '#14101c', 1);
+      }
+      // Rotating end rollers with visible spokes!
+      for (const rx of [x + 6, x + w - 6]) {
+        ctx.save();
+        ctx.translate(rx, top + 4);
+        ctx.rotate(time * 7.5 * dir);
+        circle(ctx, '#95a1b8', 0, 0, 6.2, '#14101c', 1.8);
+        ctx.strokeStyle = '#1d1828';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-4.5, 0); ctx.lineTo(4.5, 0);
+        ctx.moveTo(0, -4.5); ctx.lineTo(0, 4.5);
+        ctx.stroke();
+        circle(ctx, accent, 0, 0, 2);
+        ctx.restore();
+      }
+    } else if (z.kind === 'iceSlip') {
+      // Glossy slippery ice sheet with specular reflections & forward glide glints
+      const ig = ctx.createLinearGradient(0, top - 4, 0, top + 10);
+      ig.addColorStop(0, '#f2fdff');
+      ig.addColorStop(0.35, '#8ee8ff');
+      ig.addColorStop(1, '#399ec4');
+      box(ctx, ig, x, top - 4, w, 13);
+      box(ctx, '#ffffff', x, top - 4, w, 2.5);
+      // Scrolling diagonal specular sheen bands
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, top - 4, w, 13);
+      ctx.clip();
+      const step = 34;
+      const offset = ((time * 135) % step + step) % step;
+      for (let sx = x - 16 + offset; sx < x + w + 16; sx += step) {
+        polygon(ctx, 'rgba(255, 255, 255, 0.55)', [
+          [sx, top + 9], [sx + 9, top - 4], [sx + 16, top - 4], [sx + 7, top + 9],
         ]);
       }
-      circle(ctx, '#9ca6ba', x + 5, top + 4, 5, '#191420', 1.6);
-      circle(ctx, '#9ca6ba', x + w - 5, top + 4, 5, '#191420', 1.6);
-    } else if (z.kind === 'iceSlip') {
-      box(ctx, '#7ce0ff', x, top - 3, w, 10);
-      box(ctx, '#e8fbff', x, top - 3, w, 3);
-      // Gliding sparkles
-      const step = 28;
-      const offset = ((time * 110) % step + step) % step;
-      for (let sx = x + offset; sx < x + w - 8; sx += step) {
-        polygon(ctx, '#ffffffcc', [[sx + 7, top + 2], [sx - 2, top - 1], [sx - 2, top + 5]]);
+      ctx.restore();
+      // Crisp forward skate chevrons
+      const cStep = 36;
+      const cOff = ((time * 150) % cStep + cStep) % cStep;
+      for (let sx = x + cOff; sx < x + w - 10; sx += cStep) {
+        if (sx < x + 8) continue;
+        polygon(ctx, '#ffffffdd', [[sx + 7, top + 2], [sx - 1, top - 1], [sx - 1, top + 5]]);
       }
     }
   }
@@ -356,41 +419,50 @@ function drawGeysers(ctx, geysers, camera, tick, time) {
 
 function drawSwitches(ctx, switches, stage, run, camera, time) {
   for (const sw of switches ?? []) {
-    if (sw.x + sw.width < camera - 260 || sw.x > camera + W + 260) continue;
+    if (sw.x + sw.width < camera - 300 || sw.x > camera + W + 300) continue;
     const x = sw.x - camera;
     const baseY = F - (sw.level ?? 0);
     const danger = sw.danger;
-    const activeColor = danger ? '#ff6961' : '#54e8d2';
+    const activeColor = danger ? '#ff6961' : '#54f0d8';
     const pressedColor = '#665b70';
 
-    // Draw glowing rune connection line to targets so players see cause & effect!
+    // Draw animated rune link wire + matching emblem on target so cause-and-effect is unmistakable!
     const targets = Array.isArray(sw.targets) ? sw.targets : sw.target ? [sw.target] : [];
     for (const tgt of targets) {
       let tx = null;
       let ty = baseY + 8;
+      let badgeY = baseY - 22;
       if (tgt.kind === 'domino') {
         const d = (run?.dominoes ?? stage.dominoes ?? []).find(o => o.id === tgt.id);
-        if (d) { tx = d.x + d.width / 2 - camera; ty = F - d.level + 8; }
+        if (d) { tx = d.x + d.width / 2 - camera; ty = F - d.level + 8; badgeY = F - d.level - d.height - 20; }
       } else if (tgt.kind === 'barrel') {
         const b = (run?.barrels ?? stage.barrels ?? []).find(o => o.id === tgt.id);
-        if (b) { tx = b.x + b.width / 2 - camera; ty = F - b.y + 8; }
+        if (b) { tx = b.x + b.width / 2 - camera; ty = F - b.y + 8; badgeY = F - b.y - b.height - 16; }
       } else if (tgt.kind === 'collapse') {
         const c = (run?.collapsibles ?? stage.collapsibles ?? []).find(o => o.id === tgt.id);
-        if (c) { tx = (c.x + c.end) / 2 - camera; ty = F - c.level + 8; }
+        if (c) { tx = (c.x + c.end) / 2 - camera; ty = F - c.level + 8; badgeY = F - c.level - 16; }
       } else if (tgt.kind === 'spawner') {
         const sp = (stage.spawners ?? []).find(o => o.id === tgt.id);
-        if (sp) { tx = sp.originX - camera; ty = F - sp.y; }
+        if (sp) { tx = sp.originX - camera; ty = F - sp.y; badgeY = F - sp.y - 18; }
       }
       if (tx !== null) {
+        const flashAge = sw.pressed && run ? run.tick - sw.pressedTick : 999;
+        const wireHot = sw.pressed && flashAge < 36;
         ctx.save();
-        ctx.strokeStyle = sw.pressed ? '#ffe888aa' : danger ? 'rgba(255,110,95,0.45)' : 'rgba(84,232,210,0.45)';
-        ctx.lineWidth = sw.pressed ? 2.5 : 1.6;
-        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = wireHot ? '#fff08a' : sw.pressed ? '#ffe88855' : danger ? 'rgba(255,110,95,0.62)' : 'rgba(84,240,216,0.62)';
+        ctx.lineWidth = wireHot ? 3.2 : 2;
+        ctx.setLineDash([7, 6]);
+        ctx.lineDashOffset = -time * (wireHot ? 140 : 42);
         ctx.beginPath();
-        ctx.moveTo(x + sw.width / 2, baseY + 6);
+        ctx.moveTo(x + sw.width / 2, baseY + 7);
         ctx.lineTo(tx, ty);
         ctx.stroke();
         ctx.setLineDash([]);
+        // Matching diamond rune badge on the linked target
+        if (!sw.pressed || wireHot) {
+          const rCol = wireHot ? '#fff08a' : activeColor;
+          polygon(ctx, rCol, [[tx, badgeY - 6], [tx + 6, badgeY], [tx, badgeY + 6], [tx - 6, badgeY]], '#140e1c', 1.5);
+        }
         ctx.restore();
       }
     }
@@ -398,13 +470,19 @@ function drawSwitches(ctx, switches, stage, run, camera, time) {
     if (sw.x + sw.width < camera - 20 || sw.x > camera + W + 20) continue;
     // Switch base & button plate
     box(ctx, '#241a2e', x - 3, baseY - 4, sw.width + 6, 6);
-    const lift = sw.pressed ? 2 : 8;
-    const pulse = sw.pressed ? 0 : Math.sin(time * 8) * 1.2;
+    const lift = sw.pressed ? 2 : 9;
+    const pulse = sw.pressed ? 0 : Math.sin(time * 9) * 1.6;
     box(ctx, '#181020', x - 1, baseY - lift - 2, sw.width + 2, lift + 2);
     box(ctx, sw.pressed ? pressedColor : activeColor, x, baseY - lift, sw.width, lift - 1);
     if (!sw.pressed) {
       const mid = x + sw.width / 2;
-      polygon(ctx, activeColor, [[mid - 6, baseY - 19 + pulse], [mid + 6, baseY - 19 + pulse], [mid, baseY - 12 + pulse]]);
+      // Matching diamond rune badge above switch
+      polygon(ctx, activeColor, [
+        [mid, baseY - 26 + pulse],
+        [mid + 6, baseY - 20 + pulse],
+        [mid, baseY - 14 + pulse],
+        [mid - 6, baseY - 20 + pulse],
+      ], '#140e1c', 1.5);
     }
   }
 }
@@ -476,6 +554,21 @@ function drawBarrels(ctx, barrels, camera, tick, time) {
 
     const jitter = b.state === 'fuse' ? Math.sin(tick * 2.8) * 3 : 0;
     const flash = b.state === 'fuse' && Math.floor(tick / 2) % 2 === 0;
+    // Blast radius warning ring during fuse countdown (or subtle caution ring on touchDetonate)
+    if (b.state === 'fuse' || b.touchDetonate) {
+      ctx.save();
+      const br = b.blastRadius ?? 76;
+      ctx.strokeStyle = b.state === 'fuse'
+        ? `rgba(255, 224, 110, ${0.55 + 0.35 * Math.sin(time * 32)})`
+        : 'rgba(255, 110, 80, 0.28)';
+      ctx.lineWidth = b.state === 'fuse' ? 2.4 : 1.4;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, br, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
     ctx.save();
     ctx.translate(cx + jitter, cy);
     // Powder keg body
@@ -540,7 +633,13 @@ function drawCollapsible(ctx, col, camera, tick) {
     }
   } else {
     const mid = x + w / 2;
-    polygon(ctx, '#ffe299b0', [[mid - 6, top + 7], [mid + 6, top + 7], [mid, top + 13]]);
+    if (col.hammerOnly) {
+      // Target emblem showing hammer impact point
+      circle(ctx, '#ffbd6644', mid, top + 8, 9, '#ffd778', 1.6);
+      circle(ctx, '#ffd778', mid, top + 8, 2.5);
+    } else {
+      polygon(ctx, '#ffe299c8', [[mid - 6, top + 7], [mid + 6, top + 7], [mid, top + 13]]);
+    }
   }
 }
 
@@ -875,6 +974,30 @@ function drawProjectiles(ctx, stage, run, camera, time) {
     const x = p.x - camera;
     const y = F - p.top;
     if (x + p.width < -60 || x > W + 60) continue;
+
+    // Motion streak / afterimage trail for crisp high-speed readability
+    const speedMag = Math.hypot(p.vx || 0, p.vy || 0);
+    if (speedMag > 140) {
+      const nx = (p.vx || 0) / speedMag;
+      const ny = -(p.vy || 0) / speedMag;
+      const cx = x + p.width / 2;
+      const cy = y + p.height / 2;
+      ctx.save();
+      ctx.strokeStyle = p.style === 'fireball' || p.style === 'lavaBall' || p.style === 'ember'
+        ? 'rgba(255, 168, 76, 0.45)'
+        : p.style === 'poisonArrow'
+          ? 'rgba(130, 245, 130, 0.42)'
+          : p.style === 'boomerang'
+            ? 'rgba(255, 224, 110, 0.50)'
+            : 'rgba(255, 244, 218, 0.34)';
+      ctx.lineWidth = Math.min(8, Math.max(2.5, p.height * 0.28));
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx - nx * 6, cy - ny * 6);
+      ctx.lineTo(cx - nx * Math.min(44, speedMag * 0.095), cy - ny * Math.min(44, speedMag * 0.095));
+      ctx.stroke();
+      ctx.restore();
+    }
 
     if (p.motion === 'bounce' || p.motion === 'roller') {
       const g = groundAt(stage, p.x + p.width / 2, run);
@@ -1347,8 +1470,9 @@ function paintActor(ctx, body, camera, time, tick, deadCount) {
   const settle = Math.max(0, 1 - (time - body.landed / PHYSICS.hz) * 10);
   const motion = body.grounded ? Math.sin(phase) * 3 : 0;
 
+  const sinkY = body.zoneEffect === 'quicksand' ? 4 : 0;
   ctx.save();
-  ctx.translate(x, y);
+  ctx.translate(x, y + sinkY);
   if (isGhost) {
     ctx.globalAlpha = 0.58;
     for (let i = 0; i < 3; i++) {
@@ -1358,21 +1482,44 @@ function paintActor(ctx, body, camera, time, tick, deadCount) {
     }
   }
 
-  // Subtle zone feedback aura under actor feet
+  // Clear zone feedback directly on affected actors
   if (body.zoneEffect === 'quicksand') {
-    ctx.fillStyle = '#d9a45288';
-    ctx.fillRect(-10, -4, 20, 5);
-  } else if (body.zoneEffect === 'wind') {
-    ctx.strokeStyle = '#c8f2ffaa';
+    ctx.fillStyle = '#e5b967cc';
+    ctx.beginPath();
+    ctx.ellipse(0, -3, 13, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    circle(ctx, '#ffe29c', -8 - (tick % 8), -6, 1.8);
+    circle(ctx, '#ffe29c', 9, -5 - (tick % 6), 1.5);
+  } else if (body.zoneEffect === 'conveyor') {
+    const sparkCol = body.zoneDir > 0 ? '#3ef2ff' : '#ffc145';
+    ctx.strokeStyle = sparkCol;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(12, -22);
-    ctx.lineTo(24, -22);
+    ctx.moveTo(-10, -3); ctx.lineTo(-22, -3);
+    ctx.moveTo(-6, -8); ctx.lineTo(-16, -8);
+    ctx.stroke();
+  } else if (body.zoneEffect === 'iceSlip') {
+    ctx.strokeStyle = '#d9fbffcc';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-6, -1); ctx.lineTo(-24, -1);
+    ctx.moveTo(-10, -5); ctx.lineTo(-20, -5);
+    ctx.stroke();
+  } else if (body.zoneEffect === 'wind') {
+    ctx.strokeStyle = '#d4f6ffcc';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(10, -24); ctx.lineTo(28, -24);
+    ctx.moveTo(8, -14); ctx.lineTo(22, -14);
     ctx.stroke();
   }
 
   if (!paintAsset(ctx, assets.actors[body.id]?.[settle > 0.2 ? 'land' : state], 0, 0, 42, 52, time)) {
-    circle(ctx, '#d3bc9770', -7 - Math.abs(motion) * 4, 1, body.grounded ? 2 : 0);
+    // Crisp running dust puffs behind boots
+    if (body.grounded) {
+      const puff = (tick % 12) / 12;
+      circle(ctx, body.isHero ? '#ffe4b899' : '#d3bc9775', -8 - puff * 14, -1 - puff * 4, Math.max(0.5, 3.2 * (1 - puff)));
+    }
     const stride = body.grounded ? Math.sin(phase) * 8 : -5;
     ctx.strokeStyle = body.look === 'grim' ? '#ae8062' : isHurt ? '#ff6474' : color;
     ctx.lineWidth = 4;
@@ -1468,12 +1615,71 @@ function paintActor(ctx, body, camera, time, tick, deadCount) {
 function drawEffects(ctx, camera, now, effects) {
   for (const e of effects) {
     const age = now - e.at;
-    const maxAge = e.type === 'curse' ? 0.24 : e.type === 'corpse' ? 0.78 : e.type === 'heartBreak' ? 0.56 : e.type === 'explosion' ? 0.44 : 0.55;
+    const maxAge =
+      e.type === 'curse' ? 0.24
+      : e.type === 'corpse' ? 0.80
+      : e.type === 'heartBreak' ? 0.56
+      : e.type === 'explosion' ? 0.44
+      : e.type === 'chain' ? 0.85
+      : e.type === 'allDefeated' ? 1.25
+      : 0.55;
     if (age < 0 || age > maxAge) continue;
 
     ctx.save();
     const px = e.x - camera;
     const py = F - e.y - 19;
+
+    if (e.type === 'allDefeated') {
+      const p = age / maxAge;
+      const alpha = p < 0.15 ? p / 0.15 : Math.max(0, 1 - (p - 0.55) / 0.45);
+      ctx.globalAlpha = alpha;
+      const bx = W * 0.5;
+      const by = 128 - p * 18;
+      // Golden starburst behind banner
+      ctx.strokeStyle = '#ffe985';
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 10; i++) {
+        const a = (i * Math.PI) / 5 + age * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(bx + Math.cos(a) * 105, by + Math.sin(a) * 26);
+        ctx.lineTo(bx + Math.cos(a) * (135 + p * 26), by + Math.sin(a) * (36 + p * 8));
+        ctx.stroke();
+      }
+      ctx.font = '900 28px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#1b0f22';
+      ctx.strokeText(e.text || '全員撃退！出口へ!!', bx, by);
+      ctx.fillStyle = '#ffec99';
+      ctx.fillText(e.text || '全員撃退！出口へ!!', bx, by);
+      ctx.restore();
+      continue;
+    }
+
+    if (e.type === 'chain') {
+      const p = age / maxAge;
+      ctx.globalAlpha = Math.max(0, 1 - p * 0.9);
+      const cx = Math.max(85, Math.min(W - 85, px));
+      const cy = Math.max(76, py - 32 - p * 34);
+      // Energy flash ring
+      ctx.strokeStyle = '#ffe878';
+      ctx.lineWidth = 3 * (1 - p) + 0.8;
+      ctx.beginPath();
+      ctx.arc(px, py, 10 + p * 54, 0, Math.PI * 2);
+      ctx.stroke();
+      // Crisp comic callout
+      ctx.font = '900 17px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = '#1c0f22';
+      ctx.strokeText(e.text || '連鎖発動!', cx, cy);
+      ctx.fillStyle = '#fff099';
+      ctx.fillText(e.text || '連鎖発動!', cx, cy);
+      ctx.restore();
+      continue;
+    }
 
     if (e.type === 'explosion') {
       const p = age / maxAge;
@@ -1531,13 +1737,13 @@ function drawEffects(ctx, camera, now, effects) {
     }
 
     if (e.type === 'corpse') {
-      const alpha = Math.max(0, 1 - Math.max(0, age - 0.35) / 0.43);
+      const alpha = Math.max(0, 1 - Math.max(0, age - 0.35) / 0.45);
       ctx.globalAlpha = alpha;
-      const dx = -age * 165;
-      const dy = -age * 210 + age * age * 460;
-      const scale = age < 0.12 ? 1 + age * 2.4 : Math.max(0.55, 1.28 - age * 0.75);
+      const dx = -age * 175;
+      const dy = -age * 225 + age * age * 475;
+      const scale = age < 0.12 ? 1 + age * 2.6 : Math.max(0.55, 1.32 - age * 0.78);
       ctx.translate(px + dx, py + dy);
-      ctx.rotate(-age * 9.5);
+      ctx.rotate(-age * 10.5);
       ctx.scale(scale, scale);
 
       if (!paintAsset(ctx, assets.actors[e.actorId]?.defeat, -20, -24, 42, 48, age)) {
@@ -1551,6 +1757,13 @@ function drawEffects(ctx, camera, now, effects) {
         ctx.moveTo(2, -10); ctx.lineTo(7, -5);
         ctx.moveTo(7, -10); ctx.lineTo(2, -5);
         ctx.stroke();
+        // Comical orbiting knockout stars!
+        for (let s = 0; s < 3; s++) {
+          const sa = age * 11 + s * ((Math.PI * 2) / 3);
+          const sx = Math.cos(sa) * 18;
+          const sy = -18 + Math.sin(sa) * 7;
+          polygon(ctx, '#ffe878', [[sx, sy - 4], [sx + 3.5, sy], [sx, sy + 4], [sx - 3.5, sy]]);
+        }
       }
       ctx.restore();
       continue;
@@ -1579,11 +1792,16 @@ function drawEffects(ctx, camera, now, effects) {
   }
 }
 
-export function draw(ctx, stage, run, scene, now, effects) {
+export function draw(ctx, stage, run, scene, now, effects, shake = null) {
   const cover = scene === 'title' || scene === 'ending';
   const worldTime = run ? run.tick / PHYSICS.hz : 0;
   const tick = run?.tick ?? 0;
   const camera = (run?.hero.x ?? 0) - stage.lane;
+  const sx = shake?.x ?? 0;
+  const sy = shake?.y ?? 0;
+
+  ctx.save();
+  if (sx || sy) ctx.translate(sx, sy);
 
   backdrop(ctx, stage, camera, cover ? now : worldTime, cover);
   if (cover) {
@@ -1591,11 +1809,22 @@ export function draw(ctx, stage, run, scene, now, effects) {
   } else {
     course(ctx, stage, run, camera, tick, worldTime);
     if (run) {
-      const stripe = stage.color[2] + '4c';
+      // Crisp horizontal rush speed-lines (intensify on boost or escape sprint)
+      const boosted = run.hero.zoneEffect === 'iceSlip' || (run.hero.zoneEffect === 'conveyor' && run.hero.zoneDir > 0) || run.remaining === 0;
+      const stripe = stage.color[2] + (boosted ? '68' : '48');
       for (let i = 0; i < 10; i++) {
-        const shift = (worldTime * (110 + i * 9) + i * 67) % W;
-        box(ctx, stripe, W - shift, F + 18 + i * 4, 16 + i * 3, 1);
+        const shift = (worldTime * (140 + i * 12) + i * 67) % W;
+        box(ctx, stripe, W - shift, F + 18 + i * 4, 20 + i * 3, 1.2);
       }
+      // Subtle air-rush lines in upper sky for Pepsiman-like forward momentum
+      const airCount = boosted ? 9 : 5;
+      for (let i = 0; i < airCount; i++) {
+        const shift = (worldTime * (420 + i * 48) + i * 193) % (W + 140);
+        const lx = W + 60 - shift;
+        const ly = 64 + ((i * 59) % 240);
+        box(ctx, boosted ? 'rgba(255, 240, 195, 0.22)' : 'rgba(255, 240, 210, 0.11)', lx, ly, boosted ? 68 : 42, 1.5);
+      }
+
       const deadCount = run.dead?.length ?? 0;
       for (const body of [...run.actors].reverse()) {
         if (body.alive) paintActor(ctx, body, camera, worldTime, tick, deadCount);
@@ -1605,6 +1834,7 @@ export function draw(ctx, stage, run, scene, now, effects) {
 
   drawEffects(ctx, camera, now, effects);
   paintAsset(ctx, assets.foregrounds[stage.theme], 0, 0, W, H, worldTime);
+  ctx.restore();
 
   const vignette = ctx.createRadialGradient(550, 265, 235, 550, 265, 640);
   vignette.addColorStop(0, '#100d1400');
