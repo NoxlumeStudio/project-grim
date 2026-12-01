@@ -1,7 +1,7 @@
 // Space, mouse and touch share a press/release latch across screen transitions.
 export function bindInput(screen, buttons, press) {
   const held = new Set();
-  const begin = (id) => {
+  const begin = id => {
     if (held.has(id)) return;
     held.add(id);
     if (held.size === 1) press();
@@ -16,11 +16,12 @@ export function bindInput(screen, buttons, press) {
   });
   screen.addEventListener('pointerdown', event => {
     if (event.button !== 0) return;
+    if (event.target?.closest?.('[data-ui-control]')) return;
     event.preventDefault();
     screen.setPointerCapture?.(event.pointerId);
     begin(event.pointerId);
   });
-  for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     screen.addEventListener(type, event => held.delete(event.pointerId));
   }
   for (const button of buttons) {
@@ -29,4 +30,7 @@ export function bindInput(screen, buttons, press) {
     });
   }
   window.addEventListener('blur', () => held.clear());
+  return {
+    reset: () => held.clear(),
+  };
 }

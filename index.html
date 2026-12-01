@@ -7,7 +7,7 @@
   <meta name="description" content="死者も、同じボタンで跳ぶ。Nox Lume Studioのワンボタン・パズルアクション。">
   <link rel="icon" href="data:,">
   <title>PROJECT GRIM</title>
-  <link rel="stylesheet" href="./style.css?v=20261201-2">
+  <link rel="stylesheet" href="./style.css?v=20261202-3">
 </head>
 <body>
   <main class="game" id="game" aria-label="PROJECT GRIM">
@@ -20,7 +20,11 @@
       <div id="hud" class="hud" hidden>
         <div class="stage"><small id="stage-index"></small><strong id="stage-name"></strong></div>
         <div class="meter"><span id="progress-label">出口まで</span><progress id="progress" max="100" value="0" aria-labelledby="progress-label"></progress></div>
-        <div class="count"><small>残りの死者</small><strong id="remaining">0</strong></div>
+        <div class="count">
+          <small>残りの死者</small>
+          <strong id="remaining">0</strong>
+          <span id="remaining-hp" class="hp-total"></span>
+        </div>
       </div>
       <div id="jump-controls" class="jump-controls" hidden>
         <span id="jump-status" class="jump-status" aria-hidden="true"></span>
@@ -32,16 +36,17 @@
           <span id="eyebrow" class="eyebrow">NOX LUME STUDIO</span>
           <h1 id="heading">PROJECT GRIM</h1>
           <p id="story"></p>
+          <div id="stage-select" class="stage-select" data-ui-control hidden aria-label="ステージ選択"></div>
           <button id="action" type="button">ゲームを始める</button>
         </div>
       </section>
     </div>
     <footer>
       <span id="control"><kbd>SPACE</kbd> / クリック / タップ</span>
-      <span class="objective">死者を全員撃退して出口へ</span>
+      <span class="objective">死者のHPを全員ゼロにして出口へ</span>
       <span class="rotate">横向きにするとコースが見やすくなります</span>
     </footer>
   </main>
-  <script type="module" src="./main.js?v=20261201-2"></script>
+  <script type="module" src="./main.js?v=20261202-3"></script>
 </body>
 </html>
