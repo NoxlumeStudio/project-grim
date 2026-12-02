@@ -1,4 +1,4 @@
-import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261204-1';
+import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261205-1';
 
 export const STEP = 1 / PHYSICS.hz;
 const HALF = BODY.width / 2;
@@ -358,7 +358,11 @@ function createActor(info, x, uid, isHero = false) {
     grounded: true,
     alive: true,
     landed: -100,
+    lastGroundedTick: 0,
+    jumpedSinceGround: false,
+    jumpBufferTicks: 0,
     hurtUntilTick: -100,
+    lastDamageLabel: null,
     recovering: false,
     recoveryStartTick: -100,
     ghostUntilTick: -100,
@@ -449,6 +453,8 @@ export function start(stage) {
     allDefeatedEmitted: false,
     closestGap: dead.length ? dead[0].gap : 999,
     dangerNear: false,
+    jumpReady: true,
+    jumpBuffered: false,
     tick: 0,
     remaining: dead.length,
     remainingHp: totalHp,
@@ -554,20 +560,21 @@ function damageActor(run, body, cause, hazard, damageKey) {
 
   body.hp = Math.max(0, body.hp - 1);
   run.remainingHp = Math.max(0, run.remainingHp - 1);
-  body.hurtUntilTick = run.tick + 24;
+  body.hurtUntilTick = run.tick + 28;
+  body.lastDamageLabel = trapLabel(hazard);
 
   if (body.hp <= 0) {
     body.alive = false;
     run.remaining--;
     recordHit(run, body, cause, hazard, true);
-    run.events.push({ type: 'defeat', actor: body, cause, hazard, remainingHp: 0 });
+    run.events.push({ type: 'defeat', actor: body, cause, hazard, label: body.lastDamageLabel, remainingHp: 0 });
     if (run.remaining === 0 && !run.allDefeatedEmitted && run.dead.length > 0) {
       run.allDefeatedEmitted = true;
       run.events.push({ type: 'allDefeated', x: run.hero.x, y: run.hero.y });
     }
   } else {
     recordHit(run, body, cause, hazard, false);
-    run.events.push({ type: 'damage', actor: body, cause, hazard, remainingHp: body.hp });
+    run.events.push({ type: 'damage', actor: body, cause, hazard, label: body.lastDamageLabel, remainingHp: body.hp });
   }
   return true;
 }
@@ -909,9 +916,9 @@ function stepWorldMechanisms(run) {
       }
     }
     // Emit warning event once per cycle for nearby timed/creature hazards
-    if (t.kind === 'snake' || t.kind === 'hand' || t.kind === 'chomp' || t.kind === 'flame' || t.kind === 'press') {
+    if (t.kind === 'snake' || t.kind === 'hand' || t.kind === 'chomp' || t.kind === 'flame' || t.kind === 'press' || t.kind === 'pulse') {
       const hx = t.x ?? 0;
-      if (hx >= hero.x - 160 && hx <= hero.x + 560) {
+      if (hx >= hero.x - 160 && hx <= hero.x + 620) {
         const st = trapState(t, tick, run);
         if (st.warning) {
           const cIdx = Math.floor((tick + (t.phase ?? 0)) / (t.period ?? 240));
@@ -1034,6 +1041,22 @@ export function advance(run, pressed = false) {
   const zones = stage.zones ?? [];
   const geysers = stage.geysers ?? [];
 
+  // Determine simultaneous jump command with short input buffer (10 ticks ~83ms) & coyote time (6 ticks = 50ms)
+  const COYOTE_TICKS = 6;
+  const BUFFER_TICKS = 10;
+  const heroCoyote = !hero.grounded && !hero.jumpedSinceGround && hero.vy <= 0 && (tick - hero.lastGroundedTick) <= COYOTE_TICKS;
+  if (pressed) {
+    if (hero.grounded || heroCoyote) {
+      hero.jumpBufferTicks = 0;
+    } else {
+      hero.jumpBufferTicks = BUFFER_TICKS;
+    }
+  } else if (hero.jumpBufferTicks > 0) {
+    hero.jumpBufferTicks--;
+  }
+  const fireJumpNow = (pressed && (hero.grounded || heroCoyote)) || (hero.jumpBufferTicks > 0 && hero.grounded);
+  if (fireJumpNow) hero.jumpBufferTicks = 0;
+
   // 4. Advance actors (Grim first, then front-to-back dead)
   for (const body of actors) {
     if (!body.alive) continue;
@@ -1058,6 +1081,8 @@ export function advance(run, pressed = false) {
         body.y = ground.level;
         body.vy = 0;
         body.grounded = true;
+        body.lastGroundedTick = tick;
+        body.jumpedSinceGround = false;
         body.recovering = false;
         body.ghostUntilTick = tick + 16;
         body.landed = tick;
@@ -1067,8 +1092,10 @@ export function advance(run, pressed = false) {
       continue;
     }
 
-    if (pressed && body.grounded) {
+    const bodyCanCoyote = body.isHero && heroCoyote;
+    if ((fireJumpNow && (body.grounded || bodyCanCoyote)) || (pressed && !body.isHero && body.grounded)) {
       body.grounded = false;
+      body.jumpedSinceGround = true;
       body.vy = PHYSICS.impulse;
       run.events.push({ type: 'jump', actor: body });
     }
@@ -1116,6 +1143,8 @@ export function advance(run, pressed = false) {
       body.fallPit = undefined;
       body.vy = 0;
       body.grounded = true;
+      body.lastGroundedTick = tick;
+      body.jumpedSinceGround = false;
       if (!wasGrounded) {
         body.landed = tick;
         run.events.push({ type: 'land', actor: body });
@@ -1132,6 +1161,7 @@ export function advance(run, pressed = false) {
         const ss = ground.seesawRef;
         if (ss.tilt > 0.22 && body.x >= ss.x + 10 && body.x <= ss.mid + 16) {
           body.grounded = false;
+          body.jumpedSinceGround = true;
           body.vy = ss.launchVy ?? 415;
           body.lastSeesawLaunchTick = tick;
           run.events.push({ type: 'spring', actor: body, spring: ss });
@@ -1162,6 +1192,7 @@ export function advance(run, pressed = false) {
           body.lastSpringTick !== tick
         ) {
           body.grounded = false;
+          body.jumpedSinceGround = true;
           body.vy = sp.impulse ?? 430;
           body.lastSpringTick = tick;
           run.springFlash.set(sp.id, tick);
@@ -1178,6 +1209,7 @@ export function advance(run, pressed = false) {
         if (!gs.active || gs.h < 20) continue;
         if (body.x >= g.x - 6 && body.x <= g.x + g.width + 6 && body.y >= (g.level ?? 0) - 4 && body.y <= (g.level ?? 0) + gs.h) {
           body.grounded = false;
+          body.jumpedSinceGround = true;
           body.vy = Math.max(body.vy, g.impulse ?? 465);
           body.lastGeyserTick = tick;
           run.events.push({ type: 'geyser', actor: body, geyser: g });
@@ -1355,7 +1387,7 @@ export function advance(run, pressed = false) {
     }
   }
 
-  // Update dynamic tension metrics for BGM & pursuit ambience
+  // Update dynamic tension metrics & jump availability for UI/BGM
   let closestGap = 999;
   for (const d of run.dead) {
     if (d.alive) closestGap = Math.min(closestGap, Math.max(0, hero.x - d.x));
@@ -1364,6 +1396,8 @@ export function advance(run, pressed = false) {
   run.dangerNear =
     run.projectiles.some(p => p.active && p.x >= hero.x - 40 && p.x <= hero.x + 320) ||
     trapSamples.some(([raw, , after]) => after && (raw.x ?? raw.pivotX ?? 0) >= hero.x - 20 && (raw.x ?? raw.pivotX ?? 0) <= hero.x + 260);
+  run.jumpReady = hero.grounded || (!hero.jumpedSinceGround && hero.vy <= 0 && (tick - hero.lastGroundedTick) <= COYOTE_TICKS);
+  run.jumpBuffered = hero.jumpBufferTicks > 0;
 
   run.tick++;
   if (run.outcome === 'running' && hero.x >= stage.goal - 1e-8) {
@@ -1375,13 +1409,16 @@ export function advance(run, pressed = false) {
 export function summarizeFailure(run) {
   const survivors = run.dead.filter(d => d.alive);
   const progressPct = Math.min(100, Math.max(0, Math.round((run.hero.x / run.stage.goal) * 100)));
+  const unpressedSwitches = (run.switches ?? []).filter(sw => !sw.pressed && sw.x + sw.width < run.hero.x - 8).length;
   return {
     cause: run.cause,
+    impactLabel: run.impact?.label,
     progressPct,
     remainingCount: run.remaining,
     remainingHp: run.remainingHp,
     totalHp: run.totalHp,
     hitCount: run.log.hits.length,
+    unpressedSwitches,
     survivors: survivors.map(s => ({
       name: s.name,
       hp: s.hp,

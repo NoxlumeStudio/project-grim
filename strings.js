@@ -1,8 +1,8 @@
 export const ui = {
-  version: 'Ver.5.1',
+  version: 'Ver.5.2',
   title: 'PROJECT GRIM',
-  genre: 'ワンボタン・パズルアクション / Ver.5.1',
-  hook: '跳べば、死者も跳ぶ。\n迫り来る罠と連鎖ギミックを使いこなし、怒り狂う死者を全員撃退して逃げ切れ！',
+  genre: 'ワンボタン・パズルアクション / Ver.5.2',
+  hook: '跳べば、死者も跳ぶ。走れば、罠が後ろを襲う。\n迫る危険を逆手に取り、怒り狂う死者を全員撃退して逃げ切れ！',
   start: 'ゲームを始める',
   resume: '続きから始める',
   run: '走り出す',
@@ -14,10 +14,11 @@ export const ui = {
   failed: '逃走失敗',
   ending: '宝物庫からの脱出',
   epilogue: '崩れ落ちる宝物庫から逃げ切ったグリム。残ったのは数枚の金貨だけ。\nだが、新しい墓を示す地図を拾うと、また目が輝いた。\n「今度こそ楽な仕事だ！」',
-  tip: '死者の頭上の♥が耐久力。回避だけでは倒しきれない。加速床・スイッチ・ドミノ・誘爆を活かして罠へ誘おう。',
-  jump: '呪いが発動',
-  airborne: 'グリムは空中',
-  landed: '着地',
+  tip: '死者の頭上の♥が耐久力。高く飛ぶ矢は見送るだけでなく、通過後に跳べば後方の死者を狙える。スイッチや崩れる床は踏んで走り抜けるのも手だ。',
+  jump: '一斉ジャンプ！',
+  airborne: '空中（着地待ち）',
+  buffered: '着地ジャンプ予約',
+  landed: '着地・跳躍OK',
   allDefeated: '死者全滅！出口へ走れ！',
   chainLabel: type => ({
     'switch->domino': 'スイッチ連鎖！',
@@ -33,8 +34,11 @@ export const ui = {
   replay: '最初から挑む',
   loot: name => '財宝　' + name,
   stage: index => (index === 7 ? 'FINAL STAGE' : 'STAGE ' + String(index + 1).padStart(2, '0')),
-  defeated: count => (count >= 2 ? `同時撃退 ${count}体!!` : '撃退 ' + count + '体'),
-  damageCombo: count => count + ' HIT!',
+  // Cumulative clear/fail tally (never falsely labeled as simultaneous!)
+  totalDefeated: (defeated, total) => `撃退 ${defeated} / ${total}体`,
+  // In-game simultaneous/chain defeat callout (only >= 2 in same burst/chain!)
+  multiDefeat: count => (count >= 2 ? `同時撃退 ${count}体!!` : '撃退！'),
+  damageCombo: count => (count >= 2 ? `${count}連続 HIT!` : '1 HIT!'),
   tally: (count, totalHp) => `追跡者 ${count} 体 / 合計HP ${totalHp}`,
   reasons: {
     spike: '地面のトゲに触れた。',
@@ -85,18 +89,19 @@ export const ui = {
   },
   formatDebrief(summary) {
     const lines = [ui.reasons[summary.cause] || '罠にかかってしまった。'];
+    const remList = summary.survivors
+      .slice(0, 3)
+      .map(s => `${s.name}(♥${s.hp}/${s.maxHp})`)
+      .join('・');
+    const more = summary.survivors.length > 3 ? ` ほか${summary.survivors.length - 3}体` : '';
+
     if (summary.cause === 'remaining') {
-      const remList = summary.survivors
-        .slice(0, 4)
-        .map(s => `${s.name}(♥${s.hp}/${s.maxHp})`)
-        .join('・');
-      const more = summary.survivors.length > 4 ? ` ほか${summary.survivors.length - 4}体` : '';
       lines.push(`残存: ${remList}${more}（残HP ${summary.remainingHp}/${summary.totalHp}）`);
       if (summary.hitCount > 0) {
         const hitLocs = summary.recentHits.map(h => `${h.pct}% ${h.label}`).join(' / ');
-        lines.push(`与ダメージ ${summary.hitCount}回（終盤: ${hitLocs}）`);
+        lines.push(`与ダメージ ${summary.hitCount}回（直近: ${hitLocs}）`);
       } else {
-        lines.push('与ダメージ 0回（死者を罠に誘導できていない）');
+        lines.push('与ダメージ 0回（回避だけでは死者を削り切れない）');
       }
       const passed = [];
       for (const s of summary.survivors) {
@@ -106,12 +111,21 @@ export const ui = {
         }
       }
       if (passed.length) {
-        lines.push(`残存者が通過した罠: ${passed.slice(-3).join(' / ')}`);
+        lines.push(`残存者が素通りした罠: ${passed.slice(-3).join(' / ')}`);
+      }
+      if (summary.unpressedSwitches > 0) {
+        lines.push(`未作動の踏みスイッチ ${summary.unpressedSwitches}箇所（跳び越えずに踏むと後方へ連鎖）`);
       }
     } else {
       lines.push(`進行度 ${summary.progressPct}% / 残り死者 ${summary.remainingCount}体（残HP ${summary.remainingHp}/${summary.totalHp}）`);
       if (summary.hitCount > 0) {
-        lines.push(`ここまでの与ダメージ: ${summary.hitCount}回`);
+        const lastHit = summary.recentHits[summary.recentHits.length - 1];
+        lines.push(`与ダメージ ${summary.hitCount}回（直近: ${lastHit.pct}% ${lastHit.label}）`);
+      } else if (summary.progressPct >= 20) {
+        lines.push('与ダメージ 0回（スイッチ・早跳び・高空罠への誘導を試そう）');
+      }
+      if (summary.unpressedSwitches > 0) {
+        lines.push(`跳び越えた踏みスイッチ ${summary.unpressedSwitches}箇所（地上通過で作動）`);
       }
     }
     return lines.join('\n');

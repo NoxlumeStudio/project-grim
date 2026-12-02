@@ -1,4 +1,4 @@
-import { assets } from './assets.js?v=20261204-1';
+import { assets } from './assets.js?v=20261205-1';
 
 // Midi note number -> frequency (Hz)
 function midi(n) {
@@ -325,12 +325,17 @@ export class Sound {
 
     // Snare / comic rim on offbeats (4, 12 -> step % 8 === 4)
     if (step % 8 === 4 || (escapeMode && step % 8 === 6)) {
-      this.noiseBurst(when, 0.065, 1900, 'bandpass', 0.16, this.musicBus);
+      this.noiseBurst(when, 0.068, 1950, 'bandpass', highTension ? 0.19 : 0.16, this.musicBus);
+    }
+
+    // Comical staccato woodblock chase accent on urgent offbeats
+    if (highTension && (step % 8 === 2 || step % 16 === 14)) {
+      this.tone(when, 980, 740, 0.032, 'triangle', 0.095, this.musicBus);
     }
 
     // Crisp hi-hat tick for relentless forward momentum
     if (step % 2 === 0 || highTension) {
-      const hhVol = step % 4 === 2 ? 0.085 : 0.045;
+      const hhVol = step % 4 === 2 ? 0.09 : 0.048;
       this.noiseBurst(when, 0.025, 6800, 'highpass', hhVol, this.musicBus);
     }
   }
@@ -418,11 +423,11 @@ export class Sound {
     src.stop(when + duration + 0.01);
   }
 
-  play(name) {
+  play(name, comboStep = 0) {
     const audio = this.context;
     if (!audio || audio.state !== 'running') return;
     const now = audio.currentTime;
-    const minGap = name.startsWith('warn_') ? 0.14 : name.startsWith('zone_') ? 0.30 : 0.055;
+    const minGap = name.startsWith('warn_') ? 0.13 : name.startsWith('zone_') ? 0.28 : 0.05;
     if (now - (this.last.get(name) ?? -1) < minGap) return;
     this.last.set(name, now);
 
@@ -434,6 +439,7 @@ export class Sound {
 
     const fx = this.effectBus;
     const warn = this.warnBus;
+    const pitchBoost = Math.pow(1.07, Math.min(5, Math.max(0, comboStep)));
 
     switch (name) {
       // --- Core Movement ---
@@ -456,23 +462,23 @@ export class Sound {
 
       // --- Combat & Exhilaration ---
       case 'hurt':
-        // Snappy comic bonk + crisp crunch
-        this.tone(now, 520, 175, 0.11, 'sawtooth', 0.28, fx, 1800);
-        this.tone(now + 0.015, 290, 120, 0.09, 'square', 0.20, fx, 1200);
-        this.noiseBurst(now, 0.05, 1400, 'bandpass', 0.18, fx);
+        // Snappy comic bonk + crisp crunch (climbs pitch on rapid chains)
+        this.tone(now, 520 * pitchBoost, 185 * pitchBoost, 0.11, 'sawtooth', 0.28, fx, 1900);
+        this.tone(now + 0.015, 300 * pitchBoost, 130 * pitchBoost, 0.09, 'square', 0.20, fx, 1300);
+        this.noiseBurst(now, 0.05, 1450, 'bandpass', 0.18, fx);
         break;
       case 'defeat':
         // Exhilarating comic pop + ascending chime
-        this.tone(now, 260, 780, 0.08, 'triangle', 0.28, fx);
-        this.tone(now + 0.05, 587, 880, 0.14, 'sine', 0.30, fx);
+        this.tone(now, 260 * pitchBoost, 780 * pitchBoost, 0.08, 'triangle', 0.28, fx);
+        this.tone(now + 0.05, 587 * pitchBoost, 880 * pitchBoost, 0.14, 'sine', 0.30, fx);
         this.noiseBurst(now, 0.055, 2400, 'highpass', 0.16, fx);
         break;
       case 'multi_defeat':
         // Big multi-kill chord pop!
-        this.tone(now, 523, 659, 0.11, 'triangle', 0.30, fx);
-        this.tone(now + 0.05, 659, 784, 0.13, 'triangle', 0.30, fx);
-        this.tone(now + 0.10, 784, 1046, 0.18, 'sine', 0.34, fx);
-        this.noiseBurst(now, 0.08, 3000, 'highpass', 0.16, fx);
+        this.tone(now, 523 * pitchBoost, 659 * pitchBoost, 0.11, 'triangle', 0.31, fx);
+        this.tone(now + 0.05, 659 * pitchBoost, 784 * pitchBoost, 0.13, 'triangle', 0.31, fx);
+        this.tone(now + 0.10, 784 * pitchBoost, 1046 * pitchBoost, 0.18, 'sine', 0.35, fx);
+        this.noiseBurst(now, 0.08, 3000, 'highpass', 0.17, fx);
         break;
       case 'chain_bonus':
         // Golden chain-reaction chime
@@ -544,9 +550,14 @@ export class Sound {
         this.noiseBurst(now, 0.20, 420, 'lowpass', 0.22, warn);
         break;
       case 'warn_arrow':
-        // Crisp taut bowstring / zip warning
-        this.tone(now, 920, 1480, 0.075, 'triangle', 0.22, warn);
-        this.noiseBurst(now, 0.05, 4400, 'highpass', 0.14, warn);
+        // Crisp taut bowstring / zip warning (low lethal lane)
+        this.tone(now, 880, 1480, 0.085, 'triangle', 0.24, warn);
+        this.noiseBurst(now, 0.055, 4400, 'highpass', 0.15, warn);
+        break;
+      case 'warn_arrow_high':
+        // Distinct higher airy whistle (overhead lane: run under or bait!)
+        this.tone(now, 1320, 1760, 0.09, 'sine', 0.20, warn);
+        this.tone(now + 0.04, 1560, 1280, 0.07, 'triangle', 0.14, warn);
         break;
       case 'warn_cannon':
         // Sizzling fuse + low cannon thump
@@ -559,17 +570,19 @@ export class Sound {
         break;
       case 'warn_mimic':
         // Wood chest rattle clack-clack
-        this.tone(now, 420, 260, 0.045, 'square', 0.20, warn, 1600);
-        this.tone(now + 0.07, 460, 280, 0.045, 'square', 0.22, warn, 1600);
+        this.tone(now, 420, 260, 0.045, 'square', 0.22, warn, 1600);
+        this.tone(now + 0.07, 460, 280, 0.045, 'square', 0.24, warn, 1600);
         break;
       case 'warn_snake':
-        // Sharp hiss
-        this.noiseBurst(now, 0.18, 5200, 'bandpass', 0.24, warn);
+        // Sharp hiss + rattle cue
+        this.noiseBurst(now, 0.20, 5400, 'bandpass', 0.26, warn);
+        this.tone(now + 0.02, 1680, 1120, 0.06, 'triangle', 0.14, warn);
         break;
       case 'warn_hand':
-        // Subterranean rumble
-        this.tone(now, 110, 68, 0.18, 'sawtooth', 0.22, warn, 380);
-        this.noiseBurst(now, 0.15, 520, 'lowpass', 0.18, warn);
+        // Subterranean crack + rumble + eerie ping
+        this.tone(now, 118, 62, 0.20, 'sawtooth', 0.25, warn, 420);
+        this.noiseBurst(now, 0.16, 620, 'lowpass', 0.22, warn);
+        this.tone(now + 0.05, 620, 440, 0.09, 'sine', 0.15, warn);
         break;
       case 'warn_geyser':
         this.noiseBurst(now, 0.16, 2400, 'bandpass', 0.20, warn);

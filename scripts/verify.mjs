@@ -1,5 +1,5 @@
-import { STAGES, PHYSICS } from '../stages.js?v=20261204-1';
-import { advance, start } from '../engine.js?v=20261204-1';
+import { STAGES, PHYSICS } from '../stages.js?v=20261205-1';
+import { advance, start } from '../engine.js?v=20261205-1';
 
 function simulateTicks(stage, jumpTicks) {
   const run = start(stage);
@@ -180,7 +180,7 @@ function testContinuousContactDeduplication() {
   return { pass: gearHits === 1 && fbHits <= 1, gearHits, fbHits };
 }
 
-console.log('=== PROJECT GRIM Ver.5.1 FULL 8-STAGE VERIFICATION ===\n');
+console.log('=== PROJECT GRIM Ver.5.2 FULL 8-STAGE VERIFICATION ===\n');
 
 const dedup = testContinuousContactDeduplication();
 console.log(`[Sec.16 Contact-Entry Multi-Hit Test] pass=${dedup.pass} (gearHits=${dedup.gearHits}, firebarHits=${dedup.fbHits})\n`);

@@ -119,6 +119,24 @@ kbd { border: 1px solid #615448; border-radius: 3px; padding: .12em .4em; color:
   letter-spacing: .09em;
   box-shadow: 0 3px #160d1b;
 }
+#jump[data-state="ready"] {
+  border-color: #f4cc83;
+  box-shadow: 0 3px #160d1b, 0 0 12px #f4cc8333;
+}
+#jump[data-state="air"] {
+  background: #231b2b;
+  color: #b7a8c4;
+  border-color: #70607c;
+  box-shadow: 0 2px #120c18;
+}
+#jump[data-state="buffered"],
+#jump[data-press="buffered"] {
+  transform: translateY(2px);
+  color: #e9ffff;
+  border-color: #7eeeff;
+  background: #29526b;
+  box-shadow: 0 0 18px #66e4ff88;
+}
 #jump[data-press="jump"] {
   transform: translateY(3px);
   color: white;

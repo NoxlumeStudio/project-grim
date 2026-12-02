@@ -34,8 +34,8 @@ const JUMP_TOP = 122;
 
 const chapters = [
   // =========================================================================
-  // STAGE 1: ファラオの地下墓室 [Ver.5.1] (死者3体, HP 2・1・1 = 計4)
-  // 疾走感＆テンポ強化：序盤1.85sから連続展開、最大空白2.45s以下、終盤85%+決着！
+  // STAGE 1: ファラオの地下墓室 [Ver.5.2] (死者3体, HP 2・1・1 = 計4)
+  // 序盤から「跳ぶ／踏んで走る」双方の納得感ある攻撃機会を配置し、終盤の早跳び穴で決着！
   // =========================================================================
   {
     name: 'ファラオの地下墓室',
@@ -50,26 +50,26 @@ const chapters = [
       ['mummy', 148, 1],
       ['soldier', 206, 1],
     ],
-    intro: '金のスカラベをつかんだ。ファラオと衛兵が追ってくる。スイッチやドミノ石柱も味方につけろ！',
+    intro: '金のスカラベをつかんだ。ファラオと衛兵が追ってくる。高い矢の狙撃や床スイッチ・崩れる床も使いこなせ！',
     course: [
-      // 1) 高空・非貫通の矢（通過直後の跳躍でファラオ1体だけ空中狙撃！）
+      // 1) 高空・非貫通の矢（見送りOK／通過直後の跳躍でファラオを空中狙撃できる！）
       [1.85, 'shot', { style: 'arrow', y: 58, height: 14, width: 38, vx: -285, lead: 1.04, pierce: false, cue: 0.08, survivalCue: null }],
-      // 2) 宝箱ミミック（接近で震えて牙を剥く！早跳びでミイラへプレッシャー）
-      [4.10, 'mimic', { width: 36, openH: 38, triggerLead: 150, warnTicks: 28, duration: 0.40, cue: -0.38, survivalCue: -0.22 }],
-      // 3) 高速低空の矢 ＋ 着地先スイッチ → 後方ドミノ石柱(2本)連鎖！
-      [6.50, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -365, lead: 1.02, pierce: false, cue: -0.44, survivalCue: -0.14 }],
-      [6.84, 'dominoChain', { id: 's1_domA', count: 2, gapFromHere: 138, spacing: 56, dir: -1, height: 70, width: 16, fallTicks: 24, chainDelayTicks: 14 }],
-      [6.84, 'switch', { width: 48, heroOnly: true, targets: [{ kind: 'domino', id: 's1_domA_0' }] }],
-      // 4) 巨大岩 → ドミノ石柱激突連鎖！
-      [8.95, 'dominoChain', { id: 's1_domB', count: 3, gapFromHere: 74, spacing: 58, dir: -1, height: 74, width: 16, fallTicks: 24, chainDelayTicks: 14 }],
-      [8.95, 'roller', { style: 'boulder', vx: -355, radius: 14, lead: 1.08, pierce: true, cue: -0.44, survivalCue: -0.14 }],
+      // 2) 低空矢 ＋ 着地先の広い床スイッチ → 後方ドミノ石柱！（矢を跳んだ着地で自然に踏めて18%時点でミイラ初撃退！）
+      [3.70, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -360, lead: 1.02, pierce: false, cue: -0.18, survivalCue: -0.14 }],
+      [4.38, 'dominoChain', { id: 's1_domA', count: 1, gapFromHere: 126, spacing: 56, dir: -1, height: 50, width: 16, fallTicks: 24, chainDelayTicks: 14 }],
+      [4.38, 'switch', { width: 96, heroOnly: true, targets: [{ kind: 'domino', id: 's1_domA_0' }] }],
+      // 3) 宝箱ミミック（接近で震えて牙を剥く！早跳びで追手へプレッシャー）
+      [6.35, 'mimic', { width: 36, openH: 38, triggerLead: 185, warnTicks: 36, duration: 0.40, cue: -0.36, survivalCue: -0.22 }],
+      // 4) 巨大岩 → ドミノ石柱激突連鎖！（骸骨兵士を撃退し、ファラオを終盤へ！）
+      [8.75, 'dominoChain', { id: 's1_domB', count: 3, gapFromHere: 74, spacing: 58, dir: -1, height: 74, width: 16, fallTicks: 24, chainDelayTicks: 14 }],
+      [8.75, 'roller', { style: 'boulder', vx: -355, radius: 14, lead: 1.08, pierce: true, cue: -0.44, survivalCue: -0.14 }],
       // 5) 石柱プレス（短い緊張の一呼吸）
-      [11.35, 'press', { width: 44, slamOffset: 0.36, period: 250, restY: 118, slamY: 0 }],
-      // 6) 低空矢の回避 → 高空矢の見送り（緩急の連続判断！）
+      [11.15, 'press', { width: 44, slamOffset: 0.36, period: 250, restY: 118, slamY: 0 }],
+      // 6) 低空矢の回避 → 高空矢の見送り＆立て直し狙撃チャンス
       [13.60, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -365, lead: 1.02, pierce: false, cue: -0.16, survivalCue: -0.16 }],
       [15.45, 'shot', { style: 'arrow', y: 60, height: 14, width: 38, vx: -305, lead: 1.02, pierce: false }],
-      // 7) 終盤の崩れる石床 ＋ 直後の低空矢
-      [17.10, 'collapse', { width: 88, delay: 0.34, style: 'stone' }],
+      // 7) 終盤の崩れる石床（跳ばずに踏み抜くと後方の追手が落ちる！）＋ 直後の低空矢
+      [17.10, 'collapse', { width: 88, delay: 0.42, style: 'stone' }],
       [17.72, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -365, lead: 1.02, pierce: false, cue: -0.16, survivalCue: -0.16 }],
       // 8) 早跳び落とし穴（通常回避はファラオも渡る。早跳びでファラオを落として決着！）
       [19.30, 'pit', { width: 54, kind: 'pit', cue: -0.38, survivalCue: -0.10 }],
@@ -123,8 +123,8 @@ const chapters = [
   },
 
   // =========================================================================
-  // STAGE 3: 中世の地下納骨堂 [Ver.5.1] (死者2体, HP 3・3 = 計6)
-  // 53%決着を解消！6HPを最終盤のハンマー床破壊〜歯車②〜戦斧まで引っ張り抜く！
+  // STAGE 3: 中世の地下納骨堂 [Ver.5.2] (死者2体, HP 3・3 = 計6)
+  // 「66%無傷」を完全解消！序盤の床スイッチ連鎖・中盤の崩れる石床・コンベア＋戦斧・歯車・鉄球・ハンマー床破壊で豊富な攻略ルートを提供！
   // =========================================================================
   {
     name: '中世の地下納骨堂',
@@ -138,19 +138,21 @@ const chapters = [
       ['knight', 68, 3],
       ['headless', 162, 3],
     ],
-    intro: '聖杯を抜き取ると、HP3の重装甲騎士と首なし騎士が迫る。歯車・鉄球・ハンマーを使い分けろ！',
+    intro: '聖杯を抜き取ると、HP3の重装甲騎士と首なし騎士が迫る。床スイッチ・崩れる石床・歯車・ハンマーで削り切れ！',
     course: [
-      // 1) 跳ねる鉄球①（大アーチ通過後の空中迎撃で首なし騎士に1ダメ！）
-      [1.85, 'bounce', { style: 'ironBall', vx: -315, vy0: 420, y: 0, gravity: 840, restitution: 0.90, maxBounces: 5, radius: 14, lead: 1.36, pierce: false, useTriggerX: true, cueAtX: 36, survivalCue: null }],
+      // 1) 序盤の床スイッチ → 後方ドミノ石柱連鎖！（跳ばずに踏むだけで首なし騎士に初撃1ダメ！）
+      [1.95, 'dominoChain', { id: 's3_domA', count: 2, gapFromHere: 138, spacing: 56, dir: -1, height: 74, width: 16, fallTicks: 24, chainDelayTicks: 14 }],
+      [1.95, 'switch', { width: 96, heroOnly: true, targets: [{ kind: 'domino', id: 's3_domA_0' }] }],
       // 2) ベルトコンベア(加速) ＋ 低空戦斧（加速後の早跳びで重装甲騎士に1ダメ！）
       [3.65, 'conveyor', { width: 110, speedDelta: 74 }],
       [4.85, 'shot', { style: 'axe', y: 14, height: 18, width: 28, vx: -360, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: -120, survAtX: -48 }],
-      // 3) 移動する巨大歯車①（頭上の歯車で削る！）
-      [7.05, 'gear', { width: 32, height: 42, y: 62, moveX: 14, moveY: 0, movePeriod: 170, cueAtX: 20, survivalCue: null }],
-      // 4) 跳ねる鉄球②（中盤のバウンドで1体削る！）
-      [9.45, 'bounce', { style: 'ironBall', vx: -315, vy0: 420, y: 0, gravity: 840, restitution: 0.90, maxBounces: 5, radius: 14, lead: 1.36, pierce: false, useTriggerX: true, cueAtX: 40, survivalCue: null }],
-      // 5) 低空戦斧（高速回避の駆け引き！全員で跳び越してテンポ維持）
-      [11.75, 'shot', { style: 'axe', y: 14, height: 18, width: 28, vx: -360, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: -48, survAtX: -48 }],
+      // 3) 移動する巨大歯車①（通過後の空中誘導で騎士を削る！）
+      [7.05, 'gear', { width: 36, height: 44, y: 60, moveX: 16, moveY: 0, movePeriod: 170, cueAtX: 20, survivalCue: null }],
+      // 4) 中盤の崩れる石床（跳ばずに踏み抜けば後方の騎士が落ちて1ダメ！）＋ 直後の低空戦斧
+      [9.10, 'collapse', { width: 94, delay: 0.34, style: 'stone' }],
+      [9.78, 'shot', { style: 'axe', y: 14, height: 18, width: 28, vx: -360, lead: 1.02, pierce: false, useTriggerX: true, cueAtX: -50, survAtX: -50 }],
+      // 5) 跳ねる鉄球（大アーチ通過後の空中迎撃で1体削る！）
+      [11.75, 'bounce', { style: 'ironBall', vx: -315, vy0: 420, y: 0, gravity: 840, restitution: 0.90, maxBounces: 5, radius: 14, lead: 1.36, pierce: false, useTriggerX: true, cueAtX: 40, survivalCue: null }],
       // 6) ベルトコンベア(逆走) ＋ 地面の槍（逆走で詰まった騎士を早跳びで串刺し！）
       [13.65, 'conveyor', { width: 105, speedDelta: -82 }],
       [14.75, 'pulse', { width: 38, activeOffset: -0.06, duration: 0.36, period: 220, cueAtX: -102, survAtX: -42 }],
@@ -235,10 +237,10 @@ const chapters = [
       [1.85, 'shot', { style: 'spear', y: 14, height: 12, width: 48, vx: -370, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: -140, survAtX: -46 }],
       // 2) 往復する巨大ブーメラン①（通過直後ジャンプでキョンシーを1ダメ！）
       [4.25, 'boomerang', { style: 'boomerang', y: 58, width: 36, height: 22, vx: -435, accelX: 280, returnYDelta: -36, lead: 0.90, pierce: false, useTriggerX: true, cueAtX: 38, survivalCue: null }],
-      // 3) 低空矢 ＋ 罠起動スイッチ → 後方ドミノ石柱連鎖(2本)！
+      // 3) 低空矢 ＋ 着地先の広い罠起動スイッチ → 後方ドミノ石柱連鎖(2本)！
       [6.65, 'shot', { style: 'arrow', y: 12, height: 11, width: 34, vx: -370, lead: 1.02, pierce: false, useTriggerX: true, cueAtX: -140, survAtX: -46 }],
-      [6.96, 'dominoChain', { id: 's5_domA', count: 2, gapFromHere: 176, spacing: 64, dir: -1, height: 76, width: 16, fallTicks: 24, chainDelayTicks: 12 }],
-      [6.96, 'switch', { width: 52, heroOnly: true, targets: [{ kind: 'domino', id: 's5_domA_0' }] }],
+      [7.28, 'dominoChain', { id: 's5_domA', count: 2, gapFromHere: 176, spacing: 64, dir: -1, height: 76, width: 16, fallTicks: 24, chainDelayTicks: 12 }],
+      [7.28, 'switch', { width: 92, heroOnly: true, targets: [{ kind: 'domino', id: 's5_domA_0' }] }],
       // 4) 連続する矢（3連射: 高→低→高。低空矢の回避テンポ！）
       [9.35, 'shot', { style: 'arrow', y: 60, height: 12, width: 34, vx: -315, lead: 1.02, pierce: false, useTriggerX: true }],
       [9.90, 'shot', { style: 'arrow', y: 14, height: 12, width: 34, vx: -370, lead: 1.02, pierce: false, useTriggerX: true, cueAtX: -46, survAtX: -46 }],
@@ -266,7 +268,7 @@ const chapters = [
     loot: '伝説の青い宝石',
     speed: 332,
     seconds: 23.6,
-    color: ['#101a2c', '#264861', '#a8d9f3', '#446e86'],
+    color: ['#0b1424', '#1b364e', '#9dd6f5', '#2f526c'],
     theme: 'ice',
     lane: 478,
     cast: [
@@ -326,8 +328,8 @@ const chapters = [
     course: [
       // 1) 水平・高速の火の玉（早跳びで1ダメ）
       [1.80, 'shot', { style: 'fireball', y: 15, height: 20, width: 28, vx: -380, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: -145, survAtX: -46 }],
-      // 2) 地中から飛び出す巨大な手①
-      [4.05, 'hand', { width: 36, openH: 42, activeOffset: -0.06, duration: 0.36, period: 260, cueAtX: -125, survAtX: -72 }],
+      // 2) 地中から飛び出す巨大な手①（予兆の紫亀裂と爪が見やすい間隔を確保！）
+      [4.20, 'hand', { width: 36, openH: 42, activeOffset: -0.06, duration: 0.36, period: 260, cueAtX: -125, survAtX: -72 }],
       // 3) 間欠泉 ＋ 直後の高空火の玉
       [6.30, 'geyser', { width: 40, activeOffset: -0.05, duration: 0.14, period: 260, maxH: 132, impulse: 445 }],
       [7.55, 'shot', { style: 'fireball', y: 60, height: 20, width: 28, vx: -310, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: 40, survivalCue: null }],
@@ -541,7 +543,7 @@ export function buildStage(chapter, index) {
         const diameter = radius * 2;
         const vx = p.vx ?? -350;
         const lead = p.lead ?? 1.12;
-        const telegraphTicks = p.telegraphTicks ?? 46;
+        const telegraphTicks = p.telegraphTicks ?? 50;
         const fireTick = Math.max(10, tick - toTicks(lead));
         const originX = x - vx * lead;
         const triggerX = p.useTriggerX ? x - chapter.speed * (lead + telegraphTicks / PHYSICS.hz) : undefined;
@@ -572,7 +574,7 @@ export function buildStage(chapter, index) {
       case 'shot': {
         const vx = p.vx ?? -280;
         const lead = p.lead ?? 1.08;
-        const telegraphTicks = p.telegraphTicks ?? 44;
+        const telegraphTicks = p.telegraphTicks ?? 48;
         const fireTick = Math.max(10, tick - toTicks(lead));
         const originX = x - vx * lead;
         const triggerX = p.useTriggerX ? x - chapter.speed * (lead + telegraphTicks / PHYSICS.hz) : undefined;
@@ -607,7 +609,7 @@ export function buildStage(chapter, index) {
         const vx = p.vx ?? -430;
         const accelX = p.accelX ?? 280;
         const lead = p.lead ?? 0.90;
-        const telegraphTicks = p.telegraphTicks ?? 44;
+        const telegraphTicks = p.telegraphTicks ?? 48;
         const fireTick = Math.max(10, tick - toTicks(lead));
         const travelX = vx * lead + 0.5 * accelX * lead * lead;
         const originX = x - travelX;
@@ -639,7 +641,7 @@ export function buildStage(chapter, index) {
       case 'ghostSwarm': {
         const vx = p.vx ?? -290;
         const lead = p.lead ?? 1.06;
-        const telegraphTicks = p.telegraphTicks ?? 44;
+        const telegraphTicks = p.telegraphTicks ?? 48;
         const fireTick = Math.max(10, tick - toTicks(lead));
         const originX = x - vx * lead;
         const triggerX = p.useTriggerX ? x - chapter.speed * (lead + telegraphTicks / PHYSICS.hz) : undefined;
@@ -673,7 +675,7 @@ export function buildStage(chapter, index) {
         const diameter = radius * 2;
         const vx = p.vx ?? -310;
         const lead = p.lead ?? 1.40;
-        const telegraphTicks = p.telegraphTicks ?? 44;
+        const telegraphTicks = p.telegraphTicks ?? 48;
         const fireTick = Math.max(10, tick - toTicks(lead));
         const originX = x - vx * lead;
         const triggerX = p.useTriggerX ? x - chapter.speed * (lead + telegraphTicks / PHYSICS.hz) : undefined;
@@ -710,7 +712,7 @@ export function buildStage(chapter, index) {
         const w = p.width ?? 28;
         const fallDist = Math.max(40, spawnY - (height + 18));
         const fallSec = Math.sqrt((2 * fallDist) / gravity);
-        const telegraphTicks = p.telegraphTicks ?? 50;
+        const telegraphTicks = p.telegraphTicks ?? 54;
         const hitTick = toTicks(p.hitSec ?? seconds);
         const fireTick = Math.max(10, hitTick - toTicks(fallSec));
         const dropX = (chapter.speed * hitTick) / PHYSICS.hz - (p.targetGap ?? 0) - w / 2;
@@ -756,7 +758,7 @@ export function buildStage(chapter, index) {
           slamY: height + (p.slamY ?? 0),
           period,
           phase: makePhase(slamTick, period),
-          warnTicks: 38,
+          warnTicks: p.warnTicks ?? 46,
           slamTicks: 14,
           holdTicks: 40,
           riseTicks: 36,
@@ -856,7 +858,7 @@ export function buildStage(chapter, index) {
           period,
           phase: makePhase(startTick, period),
           active: toTicks(p.duration ?? 0.36),
-          warnTicks: 40,
+          warnTicks: p.warnTicks ?? 54,
         });
         pushCue(kind, tick, x, p);
         break;
@@ -874,8 +876,8 @@ export function buildStage(chapter, index) {
           top: height + openH,
           closedH: 20,
           openH,
-          triggerX: x - (p.triggerLead ?? 150),
-          warnTicks: p.warnTicks ?? 30,
+          triggerX: x - (p.triggerLead ?? 165),
+          warnTicks: p.warnTicks ?? 36,
           active: toTicks(p.duration ?? 0.40),
         });
         pushCue(kind, tick, x, p);
@@ -896,7 +898,7 @@ export function buildStage(chapter, index) {
           period,
           phase: makePhase(startTick, period),
           active: toTicks(p.duration ?? 0.56),
-          warnTicks: 44,
+          warnTicks: p.warnTicks ?? 52,
         });
         pushCue(kind, tick, x, p);
         break;
@@ -923,7 +925,7 @@ export function buildStage(chapter, index) {
             period,
             phase: makePhase(startTick, period),
             active: toTicks(p.duration ?? 0.30),
-            warnTicks: 38,
+            warnTicks: p.warnTicks ?? 48,
           });
         }
         pushCue(kind, tick, x, p);
@@ -942,7 +944,7 @@ export function buildStage(chapter, index) {
           period,
           phase: makePhase(startTick, period),
           active: toTicks(p.duration ?? 0.38),
-          warnTicks: 48,
+          warnTicks: p.warnTicks ?? 52,
         });
         pushCue(kind, tick, x, p);
         break;
@@ -1074,7 +1076,7 @@ export function buildStage(chapter, index) {
           period,
           phase: makePhase(startTick, period),
           active: toTicks(p.duration ?? 0.34),
-          warnTicks: 38,
+          warnTicks: p.warnTicks ?? 44,
           maxH: p.maxH ?? 130,
           impulse: p.impulse ?? 455,
         });

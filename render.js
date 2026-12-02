@@ -1,6 +1,6 @@
-import { PHYSICS } from './stages.js?v=20261204-1';
-import { trapState, spawnerTelegraph, groundAt, seesawHeightAt, geyserState, dominoBox } from './engine.js?v=20261204-1';
-import { assets, paintAsset } from './assets.js?v=20261204-1';
+import { PHYSICS } from './stages.js?v=20261205-1';
+import { trapState, spawnerTelegraph, groundAt, seesawHeightAt, geyserState, dominoBox } from './engine.js?v=20261205-1';
+import { assets, paintAsset } from './assets.js?v=20261205-1';
 
 export const VIEW = { width: 1120, height: 520, floor: 400 };
 const { width: W, height: H, floor: F } = VIEW;
@@ -733,17 +733,41 @@ function drawSpawnerTelegraphs(ctx, stage, run, camera, tick, time) {
       const sy = F - (sp.y + sp.height / 2);
       const sx = Math.min(W - 22, sp.originX - camera);
       if (sx < -40) continue;
+      const isOverhead = (sp.motion === 'horizontal' || sp.motion === 'boomerang' || sp.motion === 'sine') && sp.y >= 46;
+      const laneStroke = sp.motion === 'boomerang'
+        ? `rgba(255, 224, 110, ${(0.34 + p * 0.45) * pulse})`
+        : isOverhead
+          ? `rgba(124, 224, 255, ${(0.32 + p * 0.44) * pulse})`
+          : `rgba(255, 108, 86, ${(0.36 + p * 0.46) * pulse})`;
+      const laneBand = isOverhead
+        ? `rgba(124, 224, 255, ${0.06 + p * 0.08})`
+        : `rgba(255, 92, 72, ${0.08 + p * 0.10})`;
 
-      if (sp.motion === 'horizontal' || sp.motion === 'boomerang') {
+      if (sp.motion === 'horizontal' || sp.motion === 'boomerang' || sp.motion === 'sine') {
         ctx.save();
-        ctx.strokeStyle = sp.motion === 'boomerang'
-          ? `rgba(255, 224, 110, ${(0.25 + p * 0.4) * pulse})`
-          : `rgba(255, 170, 110, ${(0.18 + p * 0.35) * pulse})`;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([8, 10]);
+        const span = Math.min(540, Math.max(220, sx));
+        const x0 = Math.max(0, sx - span);
+        // Subtle exact-height flight corridor band so LOW (jump!) vs HIGH (run under / bait!) is unmistakable
+        box(ctx, laneBand, x0, F - (sp.y + sp.height), sx - x0, sp.height);
+        ctx.strokeStyle = laneStroke;
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([10, 8]);
+        ctx.lineDashOffset = time * 140;
         ctx.beginPath();
-        ctx.moveTo(Math.max(0, sx - 440), sy);
+        ctx.moveTo(x0, sy);
         ctx.lineTo(sx, sy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      } else if (sp.motion === 'roller' || sp.motion === 'bounce') {
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 168, 92, ${(0.30 + p * 0.45) * pulse})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 8]);
+        ctx.lineDashOffset = time * 120;
+        ctx.beginPath();
+        ctx.moveTo(Math.max(0, sx - 280), F - 12);
+        ctx.lineTo(sx, F - 12);
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.restore();
@@ -751,14 +775,16 @@ function drawSpawnerTelegraphs(ctx, stage, run, camera, tick, time) {
 
       const badgeX = Math.min(W - 28, Math.max(40, sx));
       const badgeY = Math.max(54, Math.min(F - 18, sy));
+      const badgeBorder = isOverhead ? '#7ce0ff' : p > 0.6 ? '#ff6452' : '#ffd882';
+      const badgeGlyph = sp.motion === 'boomerang' ? '⇄' : isOverhead ? '↑' : '!';
       ctx.save();
-      circle(ctx, '#22121ee0', badgeX, badgeY, 15, p > 0.65 ? '#ff7d66' : '#ffd882', 2.5);
-      ctx.fillStyle = '#fff0be';
+      circle(ctx, '#1b0f1ee8', badgeX, badgeY, 15.5, badgeBorder, 2.6);
+      ctx.fillStyle = isOverhead ? '#d8f6ff' : '#fff0be';
       ctx.font = '900 15px system-ui';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(sp.motion === 'boomerang' ? '⇄' : '!', badgeX, badgeY + 1);
-      polygon(ctx, '#ffbd7a', [[badgeX - 18, badgeY], [badgeX - 11, badgeY - 6], [badgeX - 11, badgeY + 6]]);
+      ctx.fillText(badgeGlyph, badgeX, badgeY + 1);
+      polygon(ctx, badgeBorder, [[badgeX - 20, badgeY], [badgeX - 12, badgeY - 6], [badgeX - 12, badgeY + 6]]);
       ctx.restore();
     }
   }
@@ -920,9 +946,14 @@ function drawProjectileShape(ctx, p, x, y, w, h, time) {
       const r = Math.min(w, h) / 2;
       ctx.translate(cx, cy);
       ctx.rotate(p.angle ?? 0);
-      circle(ctx, '#d4f1ff', 0, 0, r, '#244763', 2.4);
-      circle(ctx, '#ffffff', -r * 0.25, -r * 0.28, r * 0.44);
-      circle(ctx, '#9ad3ee', r * 0.28, r * 0.28, r * 0.24);
+      // High-contrast dark navy outer ring + subtle danger rim so snowball pops against ice stage!
+      circle(ctx, 'rgba(255, 108, 72, 0.28)', 0, 0, r + 4.5);
+      circle(ctx, '#e4f6ff', 0, 0, r, '#090f1f', 3.2);
+      circle(ctx, '#ffffff', -r * 0.25, -r * 0.28, r * 0.42);
+      // Embedded slate-ice chunks & rotation markers for unmistakable motion contrast
+      polygon(ctx, '#264463', [[-r * 0.55, r * 0.15], [-r * 0.15, r * 0.05], [-r * 0.28, r * 0.52]], '#090f1f', 1.2);
+      polygon(ctx, '#38638c', [[r * 0.18, -r * 0.45], [r * 0.58, -r * 0.18], [r * 0.24, r * 0.12]], '#090f1f', 1.2);
+      circle(ctx, '#1b3552', r * 0.28, r * 0.36, r * 0.18);
       break;
     }
 
@@ -940,10 +971,11 @@ function drawProjectileShape(ctx, p, x, y, w, h, time) {
     }
 
     case 'icicle': {
-      polygon(ctx, '#bceeff', [
-        [x + 2, y], [x + w - 2, y], [cx, y + h],
-      ], '#18374d', 2.2);
-      polygon(ctx, '#ffffffcc', [[x + 6, y + 2], [cx, y + 2], [cx - 1, y + h * 0.72]]);
+      polygon(ctx, '#9ae6ff', [
+        [x + 1, y], [x + w - 1, y], [cx, y + h],
+      ], '#0a1222', 2.8);
+      polygon(ctx, '#ffffffdd', [[x + 5, y + 2], [cx, y + 2], [cx - 1, y + h * 0.7]]);
+      circle(ctx, '#ff8d70', cx, y + h - 4, 2.6);
       break;
     }
 
@@ -973,6 +1005,22 @@ function drawProjectiles(ctx, stage, run, camera, time) {
     if (!p.active) continue;
     const x = p.x - camera;
     const y = F - p.top;
+    // Right-edge incoming alert for fast off-screen projectiles approaching Grim
+    if (x > W - 8 && x < W + 280 && (p.vx ?? 0) < -40) {
+      const ay = Math.max(54, Math.min(F - 18, y + p.height / 2));
+      const isOverhead = (p.motion === 'horizontal' || p.motion === 'boomerang' || p.motion === 'sine') && p.y >= 46;
+      const col = isOverhead ? '#7ce0ff' : '#ff6b57';
+      ctx.save();
+      circle(ctx, '#1a0e1de8', W - 24, ay, 13, col, 2.4);
+      ctx.fillStyle = isOverhead ? '#d8f6ff' : '#fff0be';
+      ctx.font = '900 13px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(isOverhead ? '↑' : '!', W - 24, ay + 1);
+      polygon(ctx, col, [[W - 41, ay], [W - 34, ay - 5], [W - 34, ay + 5]]);
+      ctx.restore();
+      continue;
+    }
     if (x + p.width < -60 || x > W + 60) continue;
 
     // Motion streak / afterimage trail for crisp high-speed readability
@@ -1018,12 +1066,23 @@ function drawProjectiles(ctx, stage, run, camera, time) {
 function course(ctx, stage, run, camera, tick, time) {
   const [, base, gold, stone] = stage.color;
 
-  // 1. Pits
+  // 1. Pits (with high-contrast cliff-lip markers so takeoff edges are unmistakable!)
   for (const pit of stage.pits) {
-    if (pit.end < camera || pit.x > camera + W) continue;
+    if (pit.end < camera - 20 || pit.x > camera + W + 20) continue;
     const x = pit.x - camera;
     const w = pit.end - pit.x;
-    box(ctx, '#0b0b14', x, F, w, H - F);
+    const chasm = ctx.createLinearGradient(0, F, 0, H);
+    chasm.addColorStop(0, '#07060d');
+    chasm.addColorStop(1, '#120a18');
+    box(ctx, chasm, x, F, w, H - F);
+    // Subtle dark drop shading inside chasm walls + crisp bright cliff takeoff edges
+    box(ctx, '#ffcf7d', x - 3, F - 2, 4, 14);
+    box(ctx, '#ff7a5c', x - 4, F - 3, 5, 4);
+    box(ctx, '#ffcf7d', x + w - 1, F - 2, 4, 14);
+    box(ctx, '#ff7a5c', x + w - 1, F - 3, 5, 4);
+    // Downward chasm caution chevron inside pit lip
+    const mid = x + w / 2;
+    polygon(ctx, 'rgba(255, 132, 102, 0.52)', [[mid - 7, F + 8], [mid + 7, F + 8], [mid, F + 17]]);
     if (pit.kind === 'lava') {
       box(ctx, '#912e43', x, F + 65, w, H - F - 65);
       for (let j = 0; j < w; j += 17) circle(ctx, '#ec6b46', x + j, F + 70 + Math.sin(j + time * 7) * 5, 7);
@@ -1210,6 +1269,29 @@ function course(ctx, stage, run, camera, tick, time) {
       const cx = x + w / 2;
       const jitter = warning ? Math.sin(tick * 2.6) * 2.5 : 0;
 
+      const maxReach = trap.openH ?? (trap.kind === 'snake' ? 66 : trap.kind === 'hand' ? 62 : trap.kind === 'mimic' ? 44 : 54);
+      if (warning) {
+        // Unmistakable dashed vertical danger zone + pulsing "!" crest showing exact emergence area!
+        ctx.save();
+        const zoneCol = trap.kind === 'hand' ? 'rgba(242, 98, 255, 0.16)' : 'rgba(255, 118, 76, 0.15)';
+        const borderCol = trap.kind === 'hand' ? '#f598ff' : '#ffd875';
+        box(ctx, zoneCol, x + 2, baseY - maxReach, w - 4, maxReach);
+        ctx.strokeStyle = borderCol;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([5, 5]);
+        ctx.strokeRect(x + 2, baseY - maxReach, w - 4, maxReach);
+        ctx.setLineDash([]);
+        // Pulsing compact "!" crest right above strike height
+        const crestY = baseY - maxReach - 14 + Math.sin(time * 24) * 2.5;
+        circle(ctx, '#1e0f20e6', cx, crestY, 10, borderCol, 2);
+        ctx.fillStyle = '#fff2c2';
+        ctx.font = '900 12px system-ui';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('!', cx, crestY + 0.5);
+        ctx.restore();
+      }
+
       if (trap.kind === 'mimic') {
         ctx.save();
         ctx.translate(cx + jitter, baseY);
@@ -1218,31 +1300,46 @@ function course(ctx, stage, run, camera, tick, time) {
         box(ctx, '#8c5530', -w / 2, -19, w, 18);
         box(ctx, '#f2c85b', -w / 2, -14, w, 4);
         // Opening jaw lid
-        const lidLift = active ? st.ext * 22 : warning ? 4 : 0;
-        if (active) {
-          // Mouth cavity + fangs + tongue
+        const lidLift = active ? st.ext * 22 : warning ? 5 + st.progress * 5 : 0;
+        if (active || warning) {
+          // Mouth cavity + fangs + tongue (peeking during warning!)
           box(ctx, '#4f1024', -w / 2 + 2, -18 - lidLift, w - 4, lidLift + 4);
           for (let tx = -w / 2 + 5; tx <= w / 2 - 5; tx += 7) {
             polygon(ctx, '#fff5d8', [[tx - 2.5, -18 - lidLift], [tx + 2.5, -18 - lidLift], [tx, -12 - lidLift]]);
-            polygon(ctx, '#fff5d8', [[tx - 2.5, -14], [tx + 2.5, -14], [tx, -20]]);
+            if (active) polygon(ctx, '#fff5d8', [[tx - 2.5, -14], [tx + 2.5, -14], [tx, -20]]);
           }
-          polygon(ctx, '#ff6b8b', [[-6, -15], [6, -15], [2, -26 - lidLift * 0.3]]);
+          if (active) polygon(ctx, '#ff6b8b', [[-6, -15], [6, -15], [2, -26 - lidLift * 0.3]]);
         }
         // Gold lid
         box(ctx, '#1b1018', -w / 2 - 2, -28 - lidLift, w + 4, 10);
-        box(ctx, '#b3713c', -w / 2 - 1, -27 - lidLift, w + 2, 8);
+        box(ctx, warning ? '#cf8042' : '#b3713c', -w / 2 - 1, -27 - lidLift, w + 2, 8);
         box(ctx, '#ffda6b', -4, -23 - lidLift, 8, 6);
-        if (warning) box(ctx, '#ffdf78', -w / 2, -4, w * st.progress, 3);
+        if (warning) box(ctx, '#ffdf78', -w / 2, -4, w * st.progress, 4);
         ctx.restore();
         continue;
       }
 
       if (trap.kind === 'snake') {
-        // Earthen burrow mound
-        polygon(ctx, '#5c432b', [[x - 8, baseY], [cx, baseY - 12], [x + w + 8, baseY]], '#1c1210', 2);
+        // Trembling cracked earthen burrow mound + erupting dirt puffs during warning!
+        const moundLift = warning ? 4 + st.progress * 6 : 0;
+        polygon(ctx, '#5c432b', [[x - 10, baseY], [cx + jitter, baseY - 12 - moundLift], [x + w + 10, baseY]], '#1c1210', 2.2);
+        // Ground fracture lines
+        ctx.strokeStyle = warning ? '#ffdf78' : '#2a1b12';
+        ctx.lineWidth = warning ? 2 : 1.4;
+        ctx.beginPath();
+        ctx.moveTo(cx - 10, baseY - 2); ctx.lineTo(cx - 4, baseY - 10 - moundLift * 0.5); ctx.lineTo(cx + 3, baseY - 5); ctx.lineTo(cx + 9, baseY - 11 - moundLift * 0.5);
+        ctx.stroke();
         if (warning) {
-          box(ctx, '#ffdf78', x, baseY - 15, w * st.progress, 3.5);
-          circle(ctx, '#99e665', cx + jitter, baseY - 12, 6, '#142414', 1.6);
+          box(ctx, '#ffdf78', x, baseY - 16 - moundLift, w * st.progress, 4);
+          // Peeking serpent crown & glowing eyes + flying dirt clods
+          circle(ctx, '#8be063', cx + jitter, baseY - 12 - moundLift * 0.7, 7.5, '#142414', 1.8);
+          circle(ctx, '#ffe852', cx + jitter - 3, baseY - 14 - moundLift * 0.7, 2.2);
+          circle(ctx, '#ffe852', cx + jitter + 3, baseY - 14 - moundLift * 0.7, 2.2);
+          for (let d = 0; d < 4; d++) {
+            const dx = cx + (d - 1.5) * 11 + Math.sin(tick * 0.7 + d * 2) * 3;
+            const dy = baseY - 6 - ((tick * 2 + d * 7) % 22);
+            circle(ctx, '#c7a46b', dx, dy, 2.5);
+          }
         }
         if (active) {
           ctx.save();
@@ -1281,11 +1378,28 @@ function course(ctx, stage, run, camera, tick, time) {
       }
 
       if (trap.kind === 'hand') {
-        // Underworld fissure
-        box(ctx, '#2a1226', x - 4, baseY - 5, w + 8, 7);
-        box(ctx, warning || active ? '#e663ff' : '#7a3573', x, baseY - 4, w, 3);
+        // Glowing red-magenta underworld fissure + clawing fingertips & soul embers during warning!
+        box(ctx, '#240b22', x - 8, baseY - 6, w + 16, 9);
+        box(ctx, warning || active ? '#ff66e0' : '#963d8e', x - 3, baseY - 5, w + 6, 4.5);
+        // Jagged glowing ground cracks
+        ctx.strokeStyle = warning || active ? '#ffb8ff' : '#7a3573';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(x - 10, baseY + 2); ctx.lineTo(x + 6, baseY - 4); ctx.lineTo(cx, baseY + 3); ctx.lineTo(x + w - 4, baseY - 4); ctx.lineTo(x + w + 10, baseY + 2);
+        ctx.stroke();
         if (warning) {
-          box(ctx, '#f29eff', x, baseY - 10, w * st.progress, 3.5);
+          box(ctx, '#ff9eff', x, baseY - 12, w * st.progress, 4);
+          // Skeletal fingertips clawing out of the fissure before full strike!
+          const peek = 4 + st.progress * 11;
+          for (const fx of [-9, -3, 3, 9]) {
+            polygon(ctx, '#f5ebff', [[cx + fx + jitter - 2, baseY - 3], [cx + fx + jitter + 2, baseY - 3], [cx + fx + jitter, baseY - 3 - peek]], '#1b0f1f', 1.5);
+          }
+          // Rising underworld sparks & dust
+          for (let s = 0; s < 4; s++) {
+            const sx = x + 4 + ((s * 11 + tick * 2) % Math.max(8, w - 8));
+            const sy = baseY - 8 - ((tick * 3 + s * 9) % 28);
+            circle(ctx, s % 2 ? '#ff88f2' : '#ff9955', sx, sy, 2.4);
+          }
         }
         if (active) {
           // Skeletal forearm & grasping hand
@@ -1307,7 +1421,7 @@ function course(ctx, stage, run, camera, tick, time) {
       const jawOpen = st.ext;
       ctx.save();
       ctx.translate(cx + jitter, headY);
-      circle(ctx, active ? '#cf4362' : warning ? '#c46c56' : '#589e5c', 0, 0, 14 + jawOpen * 4, '#18101c', 2.2);
+      circle(ctx, active ? '#cf4362' : warning ? '#e06358' : '#589e5c', 0, 0, 14 + jawOpen * 4, '#18101c', 2.2);
       if (active) {
         circle(ctx, '#471225', 0, -2, 10);
         for (let t = -8; t <= 8; t += 5) {
@@ -1315,7 +1429,7 @@ function course(ctx, stage, run, camera, tick, time) {
           polygon(ctx, '#fff4d4', [[t - 2, 6], [t + 2, 6], [t, 0]]);
         }
       } else if (warning) {
-        box(ctx, '#ffdf78', -w / 2, baseY - headY - 4, w * st.progress, 3);
+        box(ctx, '#ffdf78', -w / 2, baseY - headY - 4, w * st.progress, 3.5);
       }
       ctx.restore();
       continue;
@@ -1326,15 +1440,24 @@ function course(ctx, stage, run, camera, tick, time) {
       const x = trap.x - camera;
       const w = trap.width;
       const baseY = F - (trap.baseY ?? 0);
+      const maxH = trap.maxH ?? 116;
       box(ctx, '#3b1e28', x - 4, baseY - 6, w + 8, 8);
       box(ctx, warning || active ? '#ff9d47' : '#85403d', x, baseY - 6, w, 4);
 
       if (warning) {
+        ctx.save();
+        box(ctx, 'rgba(255, 130, 56, 0.14)', x + 2, baseY - maxH, w - 4, maxH);
+        ctx.strokeStyle = '#ffbe66';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([5, 5]);
+        ctx.strokeRect(x + 2, baseY - maxH, w - 4, maxH);
+        ctx.setLineDash([]);
+        ctx.restore();
         box(ctx, '#ffe27a', x, baseY - 12, w * st.progress, 4);
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < 4; i++) {
           const ex = x + 6 + ((i * 13 + tick * 2) % Math.max(8, w - 12));
-          const ey = baseY - 8 - ((tick * 3 + i * 11) % 26);
-          circle(ctx, '#ffb85c', ex, ey, 3);
+          const ey = baseY - 8 - ((tick * 3 + i * 11) % 34);
+          circle(ctx, '#ffb85c', ex, ey, 3.2);
         }
       }
       if (active) {
@@ -1392,11 +1515,20 @@ function course(ctx, stage, run, camera, tick, time) {
       else box(ctx, isPulse ? '#e9bb76' : '#a86459', x, F - r.y - 4, w, 4);
 
       if (isPulse) {
-        const lamp = active ? '#fff0aa' : warning && Math.floor(tick / 6) % 2 === 0 ? '#fff0aa' : '#dda36e';
+        const lamp = active ? '#fff0aa' : warning && Math.floor(tick / 5) % 2 === 0 ? '#fff0aa' : '#dda36e';
         box(ctx, '#3a2336', x - 5, y + h - 8, w + 10, 14);
         box(ctx, lamp, x - 5, y + h - 8, w + 10, 3);
         for (let lx = x + 3; lx < x + w; lx += 12) box(ctx, lamp, lx, y + h - 4, 5, 5);
-        if (warning) box(ctx, '#ffdc7d', x, y + h - 12, w * st.progress, 3);
+        if (warning) {
+          ctx.save();
+          ctx.strokeStyle = '#ffdc7d';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 4]);
+          ctx.strokeRect(x, y, w, h);
+          ctx.setLineDash([]);
+          ctx.restore();
+          box(ctx, '#ffdc7d', x, y + h - 12, w * st.progress, 4);
+        }
       }
 
       if (!isPulse || active) {
@@ -1457,9 +1589,10 @@ function course(ctx, stage, run, camera, tick, time) {
   }
 }
 
-function paintActor(ctx, body, camera, time, tick, deadCount) {
+function paintActor(ctx, body, camera, time, tick, deadCount, remainingCount = 1, deadIndex = 0, run = null) {
   const isHurt = !body.isHero && tick < body.hurtUntilTick;
   const isGhost = !body.isHero && (body.recovering || tick < body.ghostUntilTick);
+  const isLastOrLow = !body.isHero && (remainingCount === 1 || (body.maxHp >= 2 && body.hp === 1));
   const hurtJolt = isHurt ? Math.sin(tick * 2.6) * 3 : 0;
 
   const x = body.x - camera + hurtJolt;
@@ -1468,7 +1601,6 @@ function paintActor(ctx, body, camera, time, tick, deadCount) {
   const phase = time * 20 + (body.gap ?? 0) / 34;
   const state = body.grounded ? 'run' : body.vy > 0 ? 'jump' : 'fall';
   const settle = Math.max(0, 1 - (time - body.landed / PHYSICS.hz) * 10);
-  const motion = body.grounded ? Math.sin(phase) * 3 : 0;
 
   const sinkY = body.zoneEffect === 'quicksand' ? 4 : 0;
   ctx.save();
@@ -1480,6 +1612,35 @@ function paintActor(ctx, body, camera, time, tick, deadCount) {
       const my = -4 + i * 4;
       circle(ctx, '#a6f0ff88', mx, my, 6 - i);
     }
+  }
+
+  // Hero jump-ready footing halo (clear at-a-glance grounded vs airborne cue!)
+  if (body.isHero) {
+    if (run?.jumpReady) {
+      ctx.fillStyle = 'rgba(255, 232, 168, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 14, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 238, 178, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 13, 3.6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (run?.jumpBuffered) {
+      ctx.strokeStyle = 'rgba(186, 140, 255, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 11, 3.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (isLastOrLow) {
+    // Subtle pulsing focus ring on the last remaining or 1-HP boss enemy
+    const pulse = 0.42 + 0.35 * Math.sin(time * 14);
+    ctx.strokeStyle = `rgba(255, 198, 108, ${pulse})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, -20, 17, 24, 0, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   // Clear zone feedback directly on affected actors
@@ -1601,14 +1762,24 @@ function paintActor(ctx, body, camera, time, tick, deadCount) {
   ctx.restore();
 
   if (!body.isHero && body.maxHp > 0) {
-    const compact = deadCount >= 6;
-    const heartSize = compact ? 7.2 : 8.8;
-    const spacing = compact ? 10.5 : 13;
+    const crowded = deadCount >= 5;
+    const emphasized = isHurt || isLastOrLow;
+    const scale = isHurt ? 1.26 : isLastOrLow ? 1.12 : 1.0;
+    const heartSize = (crowded ? 6.8 : 8.8) * scale;
+    const spacing = (crowded ? 9.8 : 13) * (isHurt ? 1.12 : 1.0);
     const totalW = (body.maxHp - 1) * spacing;
-    const baseY = y - (body.look === 'crown' || body.look === 'horn' ? 58 : 54);
+    // Stagger adjacent enemies' heart rows in large packs so hearts never collide!
+    const staggerY = crowded ? (deadIndex % 2 === 0 ? -9 : 3) : 0;
+    const baseY = y - (body.look === 'crown' || body.look === 'horn' ? 58 : 54) + staggerY;
+    ctx.save();
+    ctx.globalAlpha = emphasized ? 1 : crowded ? 0.80 : 0.94;
+    // Compact dark pill backing behind hearts for crisp contrast over any backdrop
+    const padX = heartSize * 0.95;
+    box(ctx, emphasized ? '#240f1ee8' : '#120c18b8', x - totalW / 2 - padX, baseY - heartSize * 0.78, totalW + padX * 2, heartSize * 1.48);
     for (let i = 0; i < body.maxHp; i++) {
       drawHeart(ctx, x - totalW / 2 + i * spacing, baseY, heartSize, i < body.hp);
     }
+    ctx.restore();
   }
 }
 
@@ -1713,7 +1884,7 @@ function drawEffects(ctx, camera, now, effects) {
     if (e.type === 'heartBreak') {
       const alpha = Math.max(0, 1 - age / maxAge);
       ctx.globalAlpha = alpha;
-      const topY = F - e.y - 54;
+      const topY = F - e.y - 56;
       const spread = age * 46;
       const fall = age * age * 140;
       for (const side of [-1, 1]) {
@@ -1724,14 +1895,18 @@ function drawEffects(ctx, camera, now, effects) {
         ctx.restore();
       }
       ctx.strokeStyle = '#ffd1dc';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(px, py, 8 + age * 54, 0, Math.PI * 2);
+      ctx.arc(px, py, 8 + age * 56, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = '#fff0f2';
-      ctx.font = '900 16px system-ui';
+      const hitText = e.label ? `-1 ${e.label}` : '-1';
+      ctx.font = '900 15px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('-1', px, topY - 12 - age * 26);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#1b0d18';
+      ctx.strokeText(hitText, px, topY - 12 - age * 28);
+      ctx.fillStyle = '#fff2f4';
+      ctx.fillText(hitText, px, topY - 12 - age * 28);
       ctx.restore();
       continue;
     }
@@ -1826,8 +2001,14 @@ export function draw(ctx, stage, run, scene, now, effects, shake = null) {
       }
 
       const deadCount = run.dead?.length ?? 0;
-      for (const body of [...run.actors].reverse()) {
-        if (body.alive) paintActor(ctx, body, camera, worldTime, tick, deadCount);
+      const remCount = run.remaining ?? 0;
+      const deadList = run.dead ?? [];
+      for (let i = deadList.length - 1; i >= 0; i--) {
+        const body = deadList[i];
+        if (body.alive) paintActor(ctx, body, camera, worldTime, tick, deadCount, remCount, i, run);
+      }
+      if (run.hero?.alive) {
+        paintActor(ctx, run.hero, camera, worldTime, tick, deadCount, remCount, 0, run);
       }
     }
   }

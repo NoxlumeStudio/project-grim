@@ -1,11 +1,11 @@
-import { STAGES } from './stages.js?v=20261204-1';
-import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261204-1';
-import { draw, VIEW } from './render.js?v=20261204-1';
-import { ui } from './strings.js?v=20261204-1';
-import { readProgress, remember, rememberCurrent, readSettings, saveSettings } from './progress.js?v=20261204-1';
-import { Sound } from './sound.js?v=20261204-1';
-import { bindInput } from './input.js?v=20261204-1';
-import { assets } from './assets.js?v=20261204-1';
+import { STAGES } from './stages.js?v=20261205-1';
+import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261205-1';
+import { draw, VIEW } from './render.js?v=20261205-1';
+import { ui } from './strings.js?v=20261205-1';
+import { readProgress, remember, rememberCurrent, readSettings, saveSettings } from './progress.js?v=20261205-1';
+import { Sound } from './sound.js?v=20261205-1';
+import { bindInput } from './input.js?v=20261205-1';
+import { assets } from './assets.js?v=20261205-1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('world');
@@ -27,7 +27,7 @@ let effects = [];
 let combo = 0;
 let comboType = 'hit';
 let comboUntil = 0;
-const RETRY_DELAY = 0.65;
+const RETRY_DELAY = 0.32;
 let retryAt = 0;
 let pressUntil = 0;
 let landedUntil = 0;
@@ -190,6 +190,7 @@ function play() {
   shakeUntil = 0;
   retryAt = pressUntil = landedUntil = 0;
   $('jump').removeAttribute('data-press');
+  $('jump').dataset.state = 'ready';
   $('jump-status').textContent = '';
   $('feedback').textContent = '';
   accumulation = 0;
@@ -247,7 +248,7 @@ function finish() {
   queued = false;
   inputController?.reset();
   const defeatedCount = stage.actors.length - run.remaining;
-  const result = ui.defeated(defeatedCount);
+  const result = ui.totalDefeated(defeatedCount, stage.actors.length);
 
   if (run.outcome === 'failed') {
     audio.play('death');
@@ -273,12 +274,13 @@ function finish() {
   }
 }
 
-function telegraphSoundFor(style, motion) {
+function telegraphSoundFor(style, motion, y = 0) {
   if (motion === 'drop') return 'warn_drop';
   if (motion === 'boomerang' || style === 'boomerang') return 'warn_boomerang';
   if (style === 'boulder' || style === 'barrel' || style === 'snowball') return 'warn_boulder';
   if (style === 'cannonball' || style === 'ironBall' || style === 'lavaBall' || style === 'skull') return 'warn_cannon';
   if (style === 'ghostSwarm') return 'warn_ghost';
+  if (motion === 'horizontal' && y >= 46) return 'warn_arrow_high';
   return 'warn_arrow';
 }
 
@@ -300,9 +302,17 @@ function tick() {
   advance(run, pressed);
   if (pressed) {
     const jumped = run.events.some(event => event.type === 'jump' && event.actor === run.hero);
-    $('jump').dataset.press = jumped ? 'jump' : 'air';
-    $('jump-status').textContent = jumped ? ui.jump : ui.airborne;
-    pressUntil = now + 0.24;
+    if (jumped) {
+      $('jump').dataset.press = 'jump';
+      $('jump-status').textContent = ui.jump;
+    } else if (run.jumpBuffered) {
+      $('jump').dataset.press = 'buffered';
+      $('jump-status').textContent = ui.buffered;
+    } else {
+      $('jump').dataset.press = 'air';
+      $('jump-status').textContent = ui.airborne;
+    }
+    pressUntil = now + 0.22;
   }
   queued = false;
 
@@ -313,13 +323,13 @@ function tick() {
     switch (event.type) {
       case 'damage': {
         const actor = event.actor;
-        effects.push({ type: 'heartBreak', x: actor.x, y: actor.y, color: actor.color, at: now });
+        effects.push({ type: 'heartBreak', x: actor.x, y: actor.y, color: actor.color, label: event.label, at: now });
         damaged++;
         break;
       }
       case 'defeat': {
         const actor = event.actor;
-        effects.push({ type: 'heartBreak', x: actor.x, y: actor.y, color: actor.color, at: now });
+        effects.push({ type: 'heartBreak', x: actor.x, y: actor.y, color: actor.color, label: event.label, at: now });
         effects.push({ type: 'defeat', x: actor.x, y: actor.y, color: actor.color, at: now });
         effects.push({ type: 'corpse', x: actor.x, y: actor.y, color: actor.color, actorId: actor.id, at: now });
         defeated++;
@@ -394,7 +404,7 @@ function tick() {
         break;
       }
       case 'telegraph': {
-        audio.play(telegraphSoundFor(event.style, event.motion));
+        audio.play(telegraphSoundFor(event.style, event.motion, event.y));
         break;
       }
       case 'trapWarn': {
@@ -440,16 +450,17 @@ function tick() {
   }
 
   if (defeated) {
+    // Only merge into "同時撃退" when kills occur within a true simultaneous / same-chain burst (<= 0.42s)
     combo = (now < comboUntil && comboType === 'defeat' ? combo : 0) + defeated;
     comboType = 'defeat';
-    comboUntil = now + 0.90;
-    audio.play(combo >= 2 ? 'multi_defeat' : 'defeat');
+    comboUntil = now + 0.42;
+    audio.play(combo >= 2 ? 'multi_defeat' : 'defeat', combo - 1);
     triggerShake(combo >= 2 ? 3.2 : 2.1, 0.13);
   } else if (damaged) {
     combo = (now < comboUntil && comboType === 'hit' ? combo : 0) + damaged;
     comboType = 'hit';
-    comboUntil = now + 0.72;
-    audio.play('hurt');
+    comboUntil = now + 0.65;
+    audio.play('hurt', combo - 1);
     triggerShake(1.4, 0.08);
   }
 
@@ -494,15 +505,16 @@ function frame(ms) {
     }
     syncHud();
     if (now < comboUntil && combo > 0) {
-      $('feedback').textContent = comboType === 'defeat' ? ui.defeated(combo) : ui.damageCombo(combo);
+      $('feedback').textContent = comboType === 'defeat' ? ui.multiDefeat(combo) : ui.damageCombo(combo);
     } else {
       $('feedback').textContent = '';
     }
+    $('jump').dataset.state = run.jumpBuffered ? 'buffered' : run.jumpReady ? 'ready' : 'air';
   }
 
   if (scene === 'play' && now >= pressUntil) {
     $('jump').removeAttribute('data-press');
-    $('jump-status').textContent = now < landedUntil ? ui.landed : '';
+    $('jump-status').textContent = run?.jumpBuffered ? ui.buffered : now < landedUntil ? ui.landed : '';
   }
 
   if (scene === 'failed' && $('action').disabled && performance.now() / 1000 >= retryAt) {
