@@ -1,11 +1,11 @@
-import { STAGES } from './stages.js?v=20261207-1';
-import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261207-1';
-import { draw, VIEW } from './render.js?v=20261207-1';
-import { ui } from './strings.js?v=20261207-1';
-import { readProgress, remember, rememberCurrent, readSettings, saveSettings } from './progress.js?v=20261207-1';
-import { Sound } from './sound.js?v=20261207-1';
-import { bindInput } from './input.js?v=20261207-1';
-import { assets } from './assets.js?v=20261207-1';
+import { STAGES } from './stages.js?v=20261208-1';
+import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261208-1';
+import { draw, VIEW } from './render.js?v=20261208-1';
+import { ui } from './strings.js?v=20261208-1';
+import { readProgress, remember, rememberCurrent, readSettings, saveSettings } from './progress.js?v=20261208-1';
+import { Sound } from './sound.js?v=20261208-1';
+import { bindInput } from './input.js?v=20261208-1';
+import { assets } from './assets.js?v=20261208-1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('world');
@@ -26,6 +26,7 @@ let now = 0;
 let effects = [];
 let combo = 0;
 let comboType = 'hit';
+let comboCauseLabel = '';
 let comboUntil = 0;
 const RETRY_DELAY = 0.32;
 let retryAt = 0;
@@ -34,7 +35,7 @@ let slowMoUntil = 0;
 let shakePower = 0;
 let shakeUntil = 0;
 let retryHighlightStage = -1;
-let retryHighlightIds = new Set();
+let retryHints = [];
 
 document.title = ui.title;
 
@@ -187,6 +188,7 @@ function play() {
   queued = false;
   effects = [];
   combo = 0;
+  comboCauseLabel = '';
   comboUntil = 0;
   shakePower = 0;
   shakeUntil = 0;
@@ -268,7 +270,7 @@ function finish() {
     retryAt = performance.now() / 1000 + RETRY_DELAY;
     const summary = summarizeFailure(run);
     retryHighlightStage = index;
-    retryHighlightIds = new Set(summary.retryHighlightIds ?? []);
+    retryHints = summary.retryHints ?? [];
     panel(
       'failed',
       ui.stage(index) + ' / ' + result,
@@ -280,7 +282,7 @@ function finish() {
   }
 
   retryHighlightStage = -1;
-  retryHighlightIds.clear();
+  retryHints = [];
   audio.play('clear');
   remember(progress, index, STAGES.length);
   if (index === STAGES.length - 1) {
@@ -334,6 +336,7 @@ function tick() {
 
   let defeated = 0;
   let damaged = 0;
+  let defeatLabel = '';
 
   for (const event of run.events) {
     switch (event.type) {
@@ -345,9 +348,10 @@ function tick() {
       }
       case 'defeat': {
         const actor = event.actor;
-        effects.push({ type: 'heartBreak', x: actor.x, y: actor.y, color: actor.color, label: event.label, at: now });
+        effects.push({ type: 'heartBreak', x: actor.x, y: actor.y, color: actor.color, label: event.label, fatal: true, at: now });
         effects.push({ type: 'defeat', x: actor.x, y: actor.y, color: actor.color, at: now });
         effects.push({ type: 'corpse', x: actor.x, y: actor.y, color: actor.color, actorId: actor.id, cause: event.cause, at: now });
+        if (event.label) defeatLabel = event.label;
         defeated++;
         break;
       }
@@ -357,11 +361,22 @@ function tick() {
         break;
       }
       case 'allDefeated': {
-        effects.push({ type: 'allDefeated', x: run.hero.x, y: run.hero.y, text: ui.allDefeated, at: now });
+        const fk = event.finalKill;
+        const subText = fk ? ui.finalKillSub(fk.label, fk.actorName, fk.chainType) : '';
+        effects.push({
+          type: 'allDefeated',
+          x: run.hero.x,
+          y: run.hero.y,
+          killX: fk?.x ?? run.hero.x,
+          killY: fk?.y ?? run.hero.y,
+          text: ui.allDefeated,
+          subText,
+          at: now,
+        });
         audio.play('allDefeated');
         triggerShake(3.0, 0.18);
-        // Brief non-desyncing impact slow-mo accent on final kill (Sec. 12 & 39)
-        slowMoUntil = now + 0.12;
+        // Safe micro slow-mo: NEVER slow down when front obstacle requires immediate dodge!
+        if (!run.frontDangerUrgent) slowMoUntil = now + 0.11;
         break;
       }
       case 'death': {
@@ -475,15 +490,18 @@ function tick() {
 
   if (defeated) {
     // Only merge into "同時撃退" when kills occur within a true simultaneous / same-chain burst (<= 0.42s)
-    combo = (now < comboUntil && comboType === 'defeat' ? combo : 0) + defeated;
+    const merging = now < comboUntil && comboType === 'defeat';
+    combo = (merging ? combo : 0) + defeated;
     comboType = 'defeat';
-    comboUntil = now + 0.42;
+    if (defeatLabel) comboCauseLabel = defeatLabel;
+    comboUntil = now + 0.52;
     audio.play(combo >= 2 ? 'multi_defeat' : 'defeat', combo - 1);
     triggerShake(combo >= 2 ? 3.2 : 2.1, 0.13);
-    if (combo >= 2 && now >= slowMoUntil) slowMoUntil = now + 0.095;
+    if (combo >= 2 && !run.frontDangerUrgent && now >= slowMoUntil) slowMoUntil = now + 0.09;
   } else if (damaged) {
     combo = (now < comboUntil && comboType === 'hit' ? combo : 0) + damaged;
     comboType = 'hit';
+    comboCauseLabel = '';
     comboUntil = now + 0.65;
     audio.play('hurt', combo - 1);
     triggerShake(1.4, 0.08);
@@ -523,7 +541,9 @@ function frame(ms) {
   last = now;
 
   if (scene === 'play' && !document.hidden) {
-    const timeScale = now < slowMoUntil ? 0.36 : 1;
+    // Immediately cancel any micro slow-mo if a front hazard demands crisp dodge timing
+    if (run?.frontDangerUrgent && now < slowMoUntil) slowMoUntil = 0;
+    const timeScale = now < slowMoUntil ? 0.40 : 1;
     accumulation += (delta < 0.3 ? delta : 0) * timeScale;
     while (accumulation >= STEP && scene === 'play') {
       tick();
@@ -531,7 +551,9 @@ function frame(ms) {
     }
     syncHud();
     if (now < comboUntil && combo > 0) {
-      $('feedback').textContent = comboType === 'defeat' ? ui.multiDefeat(combo) : ui.damageCombo(combo);
+      $('feedback').textContent = comboType === 'defeat'
+        ? ui.multiDefeat(combo, comboCauseLabel)
+        : ui.damageCombo(combo);
     } else {
       $('feedback').textContent = '';
     }
@@ -562,7 +584,7 @@ function frame(ms) {
     e =>
       now - e.at <
       (e.type === 'allDefeated'
-        ? 1.25
+        ? 1.55
         : e.type === 'lastOne'
           ? 1.05
           : e.type === 'chain'
@@ -577,8 +599,8 @@ function frame(ms) {
                     ? 0.46
                     : 0.60),
   );
-  const activeRetryIds = retryHighlightStage === index ? retryHighlightIds : null;
-  draw(ctx, stage, run, scene, now, effects, shake, activeRetryIds);
+  const activeRetryHints = retryHighlightStage === index ? retryHints : null;
+  draw(ctx, stage, run, scene, now, effects, shake, activeRetryHints);
   requestAnimationFrame(frame);
 }
 

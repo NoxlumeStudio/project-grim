@@ -1,4 +1,4 @@
-import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261207-1';
+import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261208-1';
 
 export const STEP = 1 / PHYSICS.hz;
 const HALF = BODY.width / 2;
@@ -452,6 +452,8 @@ export function start(stage) {
     warnedKeys: new Set(),
     allDefeatedEmitted: false,
     lastOneEmitted: false,
+    lastChainType: null,
+    lastChainTick: -999,
     closestGap: dead.length ? dead[0].gap : 999,
     dangerNear: false,
     frontDangerUrgent: false,
@@ -570,8 +572,20 @@ function damageActor(run, body, cause, hazard, damageKey) {
   if (body.hp <= 0) {
     body.alive = false;
     run.remaining--;
+    const chainLinked =
+      run.tick - (run.lastChainTick ?? -999) <= 75 &&
+      (cause === 'domino' || cause === 'explosion' || cause === 'collapse' || cause === 'icicle' || cause === 'rock' || cause === 'snowball' || cause === 'boulder');
+    const chainType = chainLinked ? run.lastChainType : null;
     recordHit(run, body, cause, hazard, true);
-    run.events.push({ type: 'defeat', actor: body, cause, hazard, label: body.lastDamageLabel, remainingHp: 0 });
+    run.events.push({
+      type: 'defeat',
+      actor: body,
+      cause,
+      hazard,
+      label: body.lastDamageLabel,
+      chainType,
+      remainingHp: 0,
+    });
     if (run.remaining === 1 && !run.lastOneEmitted && run.dead.length >= 2) {
       const survivor = run.dead.find(d => d.alive);
       if (survivor) {
@@ -581,7 +595,20 @@ function damageActor(run, body, cause, hazard, damageKey) {
     }
     if (run.remaining === 0 && !run.allDefeatedEmitted && run.dead.length > 0) {
       run.allDefeatedEmitted = true;
-      run.events.push({ type: 'allDefeated', x: run.hero.x, y: run.hero.y });
+      run.events.push({
+        type: 'allDefeated',
+        x: run.hero.x,
+        y: run.hero.y,
+        finalKill: {
+          actorUid: body.uid,
+          actorName: body.name,
+          label: body.lastDamageLabel,
+          cause,
+          x: body.x,
+          y: body.y,
+          chainType,
+        },
+      });
     }
   } else {
     recordHit(run, body, cause, hazard, false);
@@ -590,7 +617,7 @@ function damageActor(run, body, cause, hazard, damageKey) {
   return true;
 }
 
-function recordPassedTrap(run, body, key, kind, label) {
+function recordPassedTrap(run, body, key, kind, label, hintKind = 'ground') {
   if (body.isHero || !body.alive || body.passedKeys.has(key)) return;
   body.passedKeys.add(key);
   const refId = String(key).split(':')[0];
@@ -601,6 +628,7 @@ function recordPassedTrap(run, body, key, kind, label) {
     kind,
     label,
     refId,
+    hintKind,
   });
   if (body.passedTraps.length > 5) body.passedTraps.shift();
 }
@@ -613,6 +641,8 @@ function triggerDomino(run, dominoId, source = 'chain') {
   run.events.push({ type: 'domino', domino: dom, source });
   if (source !== 'domino') {
     const chainType = `${source}->domino`;
+    run.lastChainType = chainType;
+    run.lastChainTick = run.tick;
     run.log.chains.push({ tick: run.tick, type: chainType, id: dominoId });
     run.events.push({ type: 'chain', chainType, x: dom.x + dom.width / 2, y: dom.level + dom.height * 0.7 });
   }
@@ -632,6 +662,8 @@ function detonateBarrel(run, barrel, delayTicks = 0, source = 'touch') {
   barrel.explodeTick = run.tick;
   run.events.push({ type: 'explosion', barrel, source });
   const chainType = `${source}->explosion`;
+  run.lastChainType = chainType;
+  run.lastChainTick = run.tick;
   run.log.chains.push({ tick: run.tick, type: chainType, id: barrel.id });
   if (source === 'chainBarrel' || source === 'cannonball' || source === 'domino' || source === 'switch') {
     run.events.push({ type: 'chain', chainType, x: barrel.x + barrel.width / 2, y: barrel.y + barrel.height + 16 });
@@ -1294,7 +1326,8 @@ export function advance(run, pressed = false) {
       } else if (!body.isHero && body.prevX <= after.x + after.width && body.x > after.x + after.width) {
         const key = `${raw.id}:${after.cycleIndex ?? 0}`;
         if (!body.hitKeys.has(key)) {
-          recordPassedTrap(run, body, raw.id, after.kind, trapLabel(after));
+          const hintKind = (after.kind === 'roof' || after.kind === 'blade' || after.kind === 'gear' || after.kind === 'firebar' || after.y >= 44) ? 'overhead' : 'ground';
+          recordPassedTrap(run, body, raw.id, after.kind, trapLabel(after), hintKind);
         }
       }
     }
@@ -1379,7 +1412,7 @@ export function advance(run, pressed = false) {
         }
       } else if (!body.isHero && p.prevX + p.width >= body.x - HALF && p.x + p.width < body.x - HALF) {
         if (!body.hitKeys.has(p.uid)) {
-          recordPassedTrap(run, body, p.spawnerId || p.uid, p.style, p.label);
+          recordPassedTrap(run, body, p.spawnerId || p.uid, p.style, p.label, p.y >= 44 ? 'overhead' : 'ground');
         }
       }
     }
@@ -1456,11 +1489,11 @@ export function advance(run, pressed = false) {
       const needY = Math.max(0, p.y - BODY.height);
       const disc = v0 * v0 - 4 * halfG * needY;
       const tReach = disc >= 0 ? (v0 - Math.sqrt(disc)) / (2 * halfG) : 0.055;
-      // Extra 25ms + 8px clearance cushion guarantees Grim NEVER clips the projectile when baitProjectile shows!
-      const tSafe = tReach + 0.025;
+      // Subtract 25ms (check EARLIER while projectile is still further right) + 10px margin so Grim NEVER clips p!
+      const tSafe = Math.max(0, tReach - 0.025);
       const projTailAtSafe = (p.x + p.width) + p.vx * tSafe;
       const heroBackAtSafe = (hero.x - HALF) + stage.speed * tSafe;
-      const heroSafeToJump = projTailAtSafe < heroBackAtSafe - 8;
+      const heroSafeToJump = projTailAtSafe < heroBackAtSafe - 10;
 
       if (!heroSafeToJump) {
         // Still approaching or directly over Grim's jump arc -> WAIT phase (never show "jump now"!)
@@ -1478,37 +1511,49 @@ export function advance(run, pressed = false) {
         continue;
       }
 
-      // Hero is 100% safe to jump -> check which living dead enemy will physically intercept p on jump!
+      // Hero is 100% safe to jump -> check which living dead enemy(s) will physically intercept p on jump!
       const tEnd = Math.min(0.60, (2 * v0) / PHYSICS.gravity - tReach);
-      let bestDead = null;
-      let bestScore = -Infinity;
+      const hitTargets = [];
       for (const d of livingDead) {
         if (!d.grounded && d.vy <= 0 && d.y < 6) continue;
         const tailAtReach = (p.x + p.width) + p.vx * tReach;
         const deadBackAtReach = (d.x - HALF) + stage.speed * tReach;
-        if (tailAtReach < deadBackAtReach - 4) continue; // already passed behind this enemy
+        if (tailAtReach < deadBackAtReach + 2) continue; // already passed behind this enemy
 
         const frontAtEnd = p.x + p.vx * tEnd;
         const deadFrontAtEnd = (d.x + HALF) + stage.speed * tEnd;
-        if (frontAtEnd > deadFrontAtEnd + 6) continue; // too far ahead to reach before landing
+        if (frontAtEnd > deadFrontAtEnd - 2) continue; // too far ahead to reach before landing
 
-        // Prefer 1-HP finish targets (Sec. 37) and closer targets
-        const dx = (p.x + p.width / 2) - d.x;
-        const score = (d.hp === 1 ? 1000 : 0) - Math.abs(dx - 75);
-        if (score > bestScore) {
-          bestScore = score;
-          bestDead = d;
-        }
+        hitTargets.push(d);
       }
-      if (bestDead) {
+      if (hitTargets.length > 0) {
+        // Sort front-to-back (largest d.x first)
+        hitTargets.sort((a, b) => b.x - a.x);
+        let bestDead = hitTargets[0];
+        let targets = [bestDead];
+        if (p.pierce) {
+          targets = hitTargets;
+          // For piercing projectiles, highlight primary finishable target while grouping all hitTargets
+          let bestScore = -Infinity;
+          for (const d of hitTargets) {
+            const dx = (p.x + p.width / 2) - d.x;
+            const score = (d.hp === 1 ? 1000 : 0) - Math.abs(dx - 85);
+            if (score > bestScore) {
+              bestScore = score;
+              bestDead = d;
+            }
+          }
+        }
         opportunities.push({
           kind: 'baitProjectile',
           x: p.x + p.width / 2,
           y: p.y + p.height / 2,
           proj: p,
           target: bestDead,
+          targets,
+          pierce: Boolean(p.pierce),
           learn: p.learn ?? null,
-          priority: (p.learn ? 6 : 3) + (bestDead.hp === 1 ? 2 : 0),
+          priority: (p.learn ? 6 : 3) + (targets.length >= 2 ? 2 : 0) + (bestDead.hp === 1 ? 2 : 0),
         });
       }
     }
@@ -1580,10 +1625,38 @@ export function summarizeFailure(run) {
   const progressPct = Math.min(100, Math.max(0, Math.round((run.hero.x / run.stage.goal) * 100)));
   const skippedSwitches = (run.switches ?? []).filter(sw => !sw.pressed && sw.x + sw.width < run.hero.x - 8);
   const retryHighlightIds = new Set();
-  for (const sw of skippedSwitches) retryHighlightIds.add(sw.id);
+  const retryHints = [];
+  const seenHintKeys = new Set();
+
+  const primarySurvivor = survivors[0] ?? null;
+  for (const sw of skippedSwitches) {
+    retryHighlightIds.add(sw.id);
+    if (primarySurvivor && !seenHintKeys.has(sw.id)) {
+      seenHintKeys.add(sw.id);
+      retryHints.push({
+        refId: sw.id,
+        label: '踏みスイッチ',
+        actorUid: primarySurvivor.uid,
+        actorName: primarySurvivor.name,
+        hintKind: 'switch',
+      });
+    }
+  }
   for (const s of survivors) {
     for (const t of s.passedTraps.slice(-2)) {
-      if (t.refId) retryHighlightIds.add(t.refId);
+      if (!t.refId) continue;
+      retryHighlightIds.add(t.refId);
+      const hk = `${t.refId}:${s.uid}`;
+      if (!seenHintKeys.has(hk)) {
+        seenHintKeys.add(hk);
+        retryHints.push({
+          refId: t.refId,
+          label: t.label,
+          actorUid: s.uid,
+          actorName: s.name,
+          hintKind: t.hintKind || 'ground',
+        });
+      }
     }
   }
   return {
@@ -1596,7 +1669,9 @@ export function summarizeFailure(run) {
     hitCount: run.log.hits.length,
     unpressedSwitches: skippedSwitches.length,
     retryHighlightIds: [...retryHighlightIds],
+    retryHints: retryHints.slice(-6),
     survivors: survivors.map(s => ({
+      uid: s.uid,
       name: s.name,
       hp: s.hp,
       maxHp: s.maxHp,

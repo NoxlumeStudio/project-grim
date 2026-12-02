@@ -1,5 +1,5 @@
-import { STAGES, PHYSICS } from '../stages.js?v=20261207-1';
-import { advance, start } from '../engine.js?v=20261207-1';
+import { STAGES, PHYSICS } from '../stages.js?v=20261208-1';
+import { advance, start } from '../engine.js?v=20261208-1';
 
 function simulateTicks(stage, jumpTicks) {
   const run = start(stage);
@@ -180,40 +180,103 @@ function testContinuousContactDeduplication() {
   return { pass: gearHits === 1 && fbHits <= 1, gearHits, fbHits };
 }
 
-// Ver.6.1 Sec.9 check: jumping on ANY tick where ST1 Beat 1 shows 'baitProjectile' MUST NEVER kill Grim & MUST hit!
+// Ver.6.2 ST1 Beat 1 check: jumping on ANY tick where 'baitProjectile' shows MUST NEVER kill Grim & MUST hit the displayed target!
 function testStage1BaitArrowSafety() {
   const st1 = STAGES[0];
   const probe = start(st1);
-  const baitTicks = [];
+  const baitChecks = [];
   for (let t = 0; t < 420; t++) {
     advance(probe, false);
-    if (probe.opportunities.some(o => o.kind === 'baitProjectile' && o.learn === 'highArrow')) {
-      baitTicks.push(probe.tick);
+    const opp = probe.opportunities.find(o => o.kind === 'baitProjectile' && o.learn === 'highArrow');
+    if (opp) {
+      baitChecks.push({ tick: probe.tick, expectedTarget: opp.target?.name });
     }
   }
   let heroDeaths = 0;
   let pharaohHits = 0;
-  let anyDeadHits = 0;
-  for (const jt of baitTicks) {
+  let targetMismatches = 0;
+  for (const { tick: jt, expectedTarget } of baitChecks) {
     const r = start(st1);
     for (let t = 0; t < jt + 90 && r.outcome === 'running'; t++) {
       advance(r, r.tick === jt);
     }
     if (r.outcome === 'failed') heroDeaths++;
-    if (r.log.hits.some(h => h.cause === 'arrow')) anyDeadHits++;
-    if (r.log.hits.some(h => h.cause === 'arrow' && h.actorName === '怒れるファラオ')) pharaohHits++;
+    const arrowHit = r.log.hits.find(h => h.cause === 'arrow');
+    if (arrowHit && arrowHit.actorName === '怒れるファラオ') pharaohHits++;
+    if (arrowHit && expectedTarget && arrowHit.actorName !== expectedTarget) targetMismatches++;
   }
-  const windowMs = Math.round((baitTicks.length / PHYSICS.hz) * 1000);
+  const windowMs = Math.round((baitChecks.length / PHYSICS.hz) * 1000);
   const pharaohMs = Math.round((pharaohHits / PHYSICS.hz) * 1000);
-  return { pass: baitTicks.length > 0 && heroDeaths === 0 && pharaohMs >= 260, windowMs, pharaohMs, heroDeaths, anyDeadHits, totalTicks: baitTicks.length };
+  return {
+    pass: baitChecks.length > 0 && heroDeaths === 0 && targetMismatches === 0 && pharaohMs >= 260,
+    windowMs,
+    pharaohMs,
+    heroDeaths,
+    targetMismatches,
+    totalTicks: baitChecks.length,
+  };
 }
 
-console.log('=== PROJECT GRIM Ver.6.1 FULL 8-STAGE VERIFICATION ===\n');
+// Ver.6.2 Climax Lone-Survivor Snipe Test (verifies Playtest #7's ST3 Heavy Knight & ST7 Keeper HP1 survivors!)
+function testClimaxLoneSurvivor(stageIndex, survivorId, afterSec) {
+  const stage = STAGES[stageIndex];
+  const survTicks = resolveCues(stage, 'survival');
+  const survSet = new Set(survTicks);
+  const startTick = Math.round(afterSec * PHYSICS.hz);
+
+  const prepRun = () => {
+    const r = start(stage);
+    while (r.outcome === 'running' && r.tick < startTick) {
+      advance(r, survSet.has(r.tick));
+    }
+    // Force exact Playtest #7 state: ONLY the target survivor remains at HP 1!
+    for (const d of r.dead) {
+      if (d.id === survivorId) {
+        d.alive = true;
+        d.hp = 1;
+      } else {
+        d.alive = false;
+        d.hp = 0;
+      }
+    }
+    r.remaining = 1;
+    r.remainingHp = 1;
+    return r;
+  };
+
+  const probe = prepRun();
+  const baitTicks = [];
+  const maxTicks = Math.ceil((stage.seconds + 2) * PHYSICS.hz);
+  while (probe.outcome === 'running' && probe.tick < maxTicks) {
+    advance(probe, false);
+    if (probe.opportunities.some(o => o.kind === 'baitProjectile' && o.targets?.some(t => t.id === survivorId))) {
+      baitTicks.push(probe.tick);
+    }
+  }
+  let clearedCount = 0;
+  let heroDeaths = 0;
+  for (const jt of baitTicks) {
+    const r = prepRun();
+    while (r.outcome === 'running' && r.tick < maxTicks) {
+      advance(r, r.tick === jt);
+    }
+    if (r.outcome === 'cleared') clearedCount++;
+    else if (r.cause !== 'remaining') heroDeaths++;
+  }
+  const clearMs = Math.round((clearedCount / PHYSICS.hz) * 1000);
+  return { pass: heroDeaths === 0 && clearMs >= 240, clearMs, baitCount: baitTicks.length, clearedCount, heroDeaths };
+}
+
+console.log('=== PROJECT GRIM Ver.6.2 FULL 8-STAGE VERIFICATION ===\n');
 
 const dedup = testContinuousContactDeduplication();
 console.log(`[Sec.16 Contact-Entry Multi-Hit Test] pass=${dedup.pass} (gearHits=${dedup.gearHits}, firebarHits=${dedup.fbHits})`);
 const baitSafety = testStage1BaitArrowSafety();
-console.log(`[Ver.6.1 ST1 High-Arrow Bait Safety] pass=${baitSafety.pass} (baitWindow=${baitSafety.windowMs}ms, pharaohWindow=${baitSafety.pharaohMs}ms, heroDeaths=${baitSafety.heroDeaths}/${baitSafety.totalTicks})\n`);
+console.log(`[Ver.6.2 ST1 High-Arrow Bait Safety] pass=${baitSafety.pass} (baitWindow=${baitSafety.windowMs}ms, pharaohWindow=${baitSafety.pharaohMs}ms, mismatches=${baitSafety.targetMismatches}, heroDeaths=${baitSafety.heroDeaths}/${baitSafety.totalTicks})`);
+const st3Knight = testClimaxLoneSurvivor(2, 'knight', 20.9);
+console.log(`[Ver.6.2 ST3 Climax Lone Knight Snipe] pass=${st3Knight.pass} (clearWindow=${st3Knight.clearMs}ms, heroDeaths=${st3Knight.heroDeaths}/${st3Knight.baitCount})`);
+const st7Keeper = testClimaxLoneSurvivor(6, 'keeper', 23.2);
+console.log(`[Ver.6.2 ST7 Climax Lone Keeper Snipe] pass=${st7Keeper.pass} (clearWindow=${st7Keeper.clearMs}ms, heroDeaths=${st7Keeper.heroDeaths}/${st7Keeper.baitCount})\n`);
 
 let allCleared = true;
 let allSurvivalLeftDead = true;
@@ -277,7 +340,7 @@ for (const stage of STAGES) {
   console.log(`  No-jump: ${noJumpRun.outcome}(${noJumpRun.cause}@${(noJumpRun.tick / 120).toFixed(2)}s) | Mash: ${mashRun.outcome}(${mashRun.cause}@${(mashRun.tick / 120).toFixed(2)}s) | Rhythm: ${rhythmRun.outcome}(${rhythmRun.cause}@${(rhythmRun.tick / 120).toFixed(2)}s)\n`);
 }
 
-console.log(`SUMMARY: dedup=${dedup.pass} | baitSafe=${baitSafety.pass} | allCleared=${allCleared} | allSurvivalLeftDead=${allSurvivalLeftDead} | allLowRoof=${allLowRoof} | allNoEarlyWipe=${allNoEarlyWipe} | allMaxTickOne=${allMaxTickOne} | allLateFinish=${allLateFinish} | allTightPacing=${allTightPacing}`);
-if (!dedup.pass || !baitSafety.pass || !allCleared || !allSurvivalLeftDead || !allLowRoof || !allNoEarlyWipe || !allMaxTickOne || !allLateFinish || !allTightPacing) {
+console.log(`SUMMARY: dedup=${dedup.pass} | baitSafe=${baitSafety.pass} | st3Knight=${st3Knight.pass} | st7Keeper=${st7Keeper.pass} | allCleared=${allCleared} | allSurvivalLeftDead=${allSurvivalLeftDead} | allLowRoof=${allLowRoof} | allNoEarlyWipe=${allNoEarlyWipe} | allMaxTickOne=${allMaxTickOne} | allLateFinish=${allLateFinish} | allTightPacing=${allTightPacing}`);
+if (!dedup.pass || !baitSafety.pass || !st3Knight.pass || !st7Keeper.pass || !allCleared || !allSurvivalLeftDead || !allLowRoof || !allNoEarlyWipe || !allMaxTickOne || !allLateFinish || !allTightPacing) {
   process.exitCode = 1;
 }

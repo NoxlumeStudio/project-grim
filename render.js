@@ -1,6 +1,6 @@
-import { PHYSICS } from './stages.js?v=20261207-1';
-import { trapState, spawnerTelegraph, groundAt, seesawHeightAt, geyserState, dominoBox } from './engine.js?v=20261207-1';
-import { assets, paintAsset } from './assets.js?v=20261207-1';
+import { PHYSICS } from './stages.js?v=20261208-1';
+import { trapState, spawnerTelegraph, groundAt, seesawHeightAt, geyserState, dominoBox } from './engine.js?v=20261208-1';
+import { assets, paintAsset } from './assets.js?v=20261208-1';
 
 export const VIEW = { width: 1120, height: 520, floor: 400 };
 const { width: W, height: H, floor: F } = VIEW;
@@ -1125,10 +1125,36 @@ function drawProjectiles(ctx, stage, run, camera, time) {
   }
 }
 
-function course(ctx, stage, run, camera, tick, time, retryIds = null) {
-  const [, base, gold, stone] = stage.color;
+function drawTakeoffGuide(ctx, edgeWorldX, groundY, camera, heroX, color, time) {
+  if (heroX === undefined) return;
+  const dist = edgeWorldX - heroX;
+  if (dist < 14 || dist > 300) return;
+  const fade = Math.min(1, (300 - dist) / 70) * Math.min(1, (dist - 14) / 36);
+  const pulse = 0.62 + 0.38 * Math.sin(time * 16);
+  ctx.save();
+  ctx.globalAlpha = fade * 0.72 * pulse;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // Two crisp ground-level takeoff chevrons leading to the jump lip (normal & early jump zone)
+  for (const off of [28, 74]) {
+    const gx = edgeWorldX - off - camera;
+    if (gx < 16 || gx > W - 16) continue;
+    ctx.beginPath();
+    ctx.moveTo(gx - 5, groundY - 7);
+    ctx.lineTo(gx + 2, groundY - 12);
+    ctx.lineTo(gx - 5, groundY - 17);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 
-  // 1. Pits (with high-contrast cliff-lip markers so takeoff edges are unmistakable!)
+function course(ctx, stage, run, camera, tick, time, retryHints = null) {
+  const [, base, gold, stone] = stage.color;
+  const heroX = run?.hero?.x;
+
+  // 1. Pits (with high-contrast cliff-lip markers & approaching takeoff chevrons!)
   for (const pit of stage.pits) {
     if (pit.end < camera - 20 || pit.x > camera + W + 20) continue;
     const x = pit.x - camera;
@@ -1145,6 +1171,7 @@ function course(ctx, stage, run, camera, tick, time, retryIds = null) {
     // Downward chasm caution chevron inside pit lip
     const mid = x + w / 2;
     polygon(ctx, 'rgba(255, 132, 102, 0.52)', [[mid - 7, F + 8], [mid + 7, F + 8], [mid, F + 17]]);
+    drawTakeoffGuide(ctx, pit.x, F, camera, heroX, '#ffcf7d', time);
     if (pit.kind === 'lava') {
       box(ctx, '#912e43', x, F + 65, w, H - F - 65);
       for (let j = 0; j < w; j += 17) circle(ctx, '#ec6b46', x + j, F + 70 + Math.sin(j + time * 7) * 5, 7);
@@ -1382,6 +1409,7 @@ function course(ctx, stage, run, camera, tick, time, retryIds = null) {
       }
 
       if (trap.kind === 'snake') {
+        if (warning || active) drawTakeoffGuide(ctx, trap.x, baseY, camera, heroX, '#a8f078', time);
         // Trembling cracked earthen burrow mound + erupting dirt puffs during warning!
         const moundLift = warning ? 4 + st.progress * 6 : 0;
         polygon(ctx, '#5c432b', [[x - 10, baseY], [cx + jitter, baseY - 12 - moundLift], [x + w + 10, baseY]], '#1c1210', 2.2);
@@ -1577,6 +1605,7 @@ function course(ctx, stage, run, camera, tick, time, retryIds = null) {
       else box(ctx, isPulse ? '#e9bb76' : '#a86459', x, F - r.y - 4, w, 4);
 
       if (isPulse) {
+        if (warning || active) drawTakeoffGuide(ctx, r.x, F - r.y, camera, heroX, '#ffdc7d', time);
         const lamp = active ? '#fff0aa' : warning && Math.floor(tick / 5) % 2 === 0 ? '#fff0aa' : '#dda36e';
         box(ctx, '#3a2336', x - 5, y + h - 8, w + 10, 14);
         box(ctx, lamp, x - 5, y + h - 8, w + 10, 3);
@@ -1639,47 +1668,75 @@ function course(ctx, stage, run, camera, tick, time, retryIds = null) {
   drawSpawnerTelegraphs(ctx, stage, run, camera, tick, time);
   drawProjectiles(ctx, stage, run, camera, time);
 
-  // 7. Retry Highlight Markers (Sec. 35: briefly spotlight missed switches/hazards/spawners ONLY when entering view)
-  if (retryIds && retryIds.size > 0 && run) {
-    const pulse = 0.55 + 0.45 * Math.sin(time * 12);
-    let shownRetry = 0;
-    const drawRetryBadge = (wx, wy) => {
-      if (shownRetry >= 2) return;
-      const sx = wx - camera;
-      if (sx < 28 || sx > W - 28) return;
-      shownRetry++;
-      ctx.save();
-      ctx.strokeStyle = `rgba(255, 224, 102, ${0.72 * pulse})`;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.arc(sx, wy, 20, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.font = '800 11px system-ui, "Hiragino Sans", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = '#190f20';
-      ctx.strokeText('前回素通り', sx, wy - 25);
-      ctx.fillStyle = '#ffe988';
-      ctx.fillText('前回素通り', sx, wy - 25);
-      ctx.restore();
-    };
-    for (const sw of run.switches ?? []) {
-      if (!sw.pressed && retryIds.has(sw.id) && sw.x > run.hero.x - 40 && sw.x < run.hero.x + 360) {
-        drawRetryBadge(sw.x + sw.width / 2, F - (sw.level ?? 0) - 14);
-      }
+  // 7. Actionable Retry Hints (live-validated: ONLY show when that survivor is still alive & front lane is safe!)
+  if (retryHints && retryHints.length > 0 && run && !run.frontDangerUrgent) {
+    const aliveMap = new Map(run.dead.filter(d => d.alive).map(d => [d.uid, d]));
+    const hintByRef = new Map();
+    for (const hint of retryHints) {
+      if (hint.actorUid && !aliveMap.has(hint.actorUid)) continue;
+      if (!hintByRef.has(hint.refId)) hintByRef.set(hint.refId, hint);
     }
-    for (const h of stage.hazards ?? []) {
-      if (retryIds.has(h.id)) {
-        const hx = h.pivotX ?? (h.x + (h.width ?? 30) / 2);
-        const hy = F - ((h.y ?? 20) + ((h.top ?? 60) - (h.y ?? 20)) / 2);
-        if (hx > run.hero.x - 140 && hx < run.hero.x + 340) drawRetryBadge(hx, hy);
+    if (hintByRef.size > 0) {
+      const pulse = 0.58 + 0.42 * Math.sin(time * 12);
+      let shownRetry = 0;
+      const hintCopy = k => (k === 'overhead' ? '前回素通り・通過後に跳ぶ' : k === 'switch' ? '前回未作動・跳ばずに踏む' : '前回素通り・早跳び狙い');
+      const drawRetryBadge = (wx, wy, hint) => {
+        if (shownRetry >= 2) return;
+        const sx = wx - camera;
+        if (sx < 44 || sx > W - 44) return;
+        shownRetry++;
+        const targetDead = hint.actorUid ? aliveMap.get(hint.actorUid) : null;
+        ctx.save();
+        if (targetDead) {
+          const tx = targetDead.x - camera;
+          const ty = F - targetDead.y - 26;
+          if (tx >= 12 && tx <= W - 12) {
+            ctx.strokeStyle = `rgba(255, 224, 102, ${0.42 * pulse})`;
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([3, 5]);
+            ctx.beginPath();
+            ctx.moveTo(sx, wy);
+            ctx.lineTo(tx, ty);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        }
+        ctx.strokeStyle = `rgba(255, 224, 102, ${0.76 * pulse})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(sx, wy, 20, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const msg = hintCopy(hint.hintKind);
+        ctx.font = '800 11px system-ui, "Hiragino Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3.6;
+        ctx.strokeStyle = '#190f20';
+        ctx.strokeText(msg, sx, wy - 26);
+        ctx.fillStyle = '#ffe988';
+        ctx.fillText(msg, sx, wy - 26);
+        ctx.restore();
+      };
+      for (const sw of run.switches ?? []) {
+        const hint = !sw.pressed ? hintByRef.get(sw.id) : null;
+        if (hint && sw.x > run.hero.x - 40 && sw.x < run.hero.x + 360) {
+          drawRetryBadge(sw.x + sw.width / 2, F - (sw.level ?? 0) - 14, hint);
+        }
       }
-    }
-    for (const p of run.projectiles ?? []) {
-      if (p.active && p.spawnerId && retryIds.has(p.spawnerId) && p.x > run.hero.x - 220 && p.x < run.hero.x + 320) {
-        drawRetryBadge(p.x + p.width / 2, F - (p.y + p.height / 2));
+      for (const h of stage.hazards ?? []) {
+        const hint = hintByRef.get(h.id);
+        if (hint) {
+          const hx = h.pivotX ?? (h.x + (h.width ?? 30) / 2);
+          const hy = F - ((h.y ?? 20) + ((h.top ?? 60) - (h.y ?? 20)) / 2);
+          if (hx > run.hero.x - 140 && hx < run.hero.x + 340) drawRetryBadge(hx, hy, hint);
+        }
+      }
+      for (const p of run.projectiles ?? []) {
+        const hint = p.active && p.spawnerId ? hintByRef.get(p.spawnerId) : null;
+        if (hint && p.x > run.hero.x - 220 && p.x < run.hero.x + 320) {
+          drawRetryBadge(p.x + p.width / 2, F - (p.y + p.height / 2), hint);
+        }
       }
     }
   }
@@ -1739,22 +1796,60 @@ function drawOpportunities(ctx, run, camera, time) {
     ctx.globalAlpha = opp.learn ? 1 : rearDim;
 
     if (opp.kind === 'baitProjectile' || opp.kind === 'baitTrap') {
-      // Crisp dashed sightline connecting safely-passed overhead hazard -> targeted dead enemy!
-      const lineCol = isFinish ? `rgba(255, 224, 108, ${0.82 * pulse})` : `rgba(128, 234, 255, ${0.72 * pulse})`;
-      ctx.strokeStyle = lineCol;
-      ctx.lineWidth = isFinish ? 2.4 : 2;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(tx, Math.min(ty - 24, sy));
-      ctx.lineTo(tx, ty);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      circle(ctx, isFinish ? 'rgba(255, 224, 108, 0.22)' : 'rgba(128, 232, 255, 0.16)', sx, sy, 16, lineCol, 2.2);
-      ctx.strokeStyle = isFinish ? `rgba(255, 210, 88, ${0.92 * pulse})` : `rgba(146, 238, 255, ${0.78 * pulse})`;
-      ctx.lineWidth = isFinish ? 2.4 : 2;
-      ctx.strokeRect(tx - 16, ty - 22, 32, 42);
-      // One-time Stage 1 learning hint ONLY (Sec. 10: never answer-prompt on later stages!)
+      const group = opp.targets && opp.targets.length >= 2 ? opp.targets : null;
+      const anyFinish = group ? group.some(d => d.hp === 1) : isFinish;
+      // Crisp dashed sightline connecting safely-passed overhead hazard -> targeted dead enemy / group!
+      const lineCol = anyFinish ? `rgba(255, 224, 108, ${0.84 * pulse})` : `rgba(128, 234, 255, ${0.74 * pulse})`;
+      const boxCol = anyFinish ? `rgba(255, 212, 92, ${0.92 * pulse})` : `rgba(146, 238, 255, ${0.80 * pulse})`;
+      circle(ctx, anyFinish ? 'rgba(255, 224, 108, 0.22)' : 'rgba(128, 232, 255, 0.16)', sx, sy, 16, lineCol, 2.2);
+
+      if (group) {
+        // Unified multi-target bracket for piercing simultaneous sweep!
+        const xs = group.map(d => d.x - camera);
+        const minX = Math.min(...xs) - 18;
+        const maxX = Math.max(...xs) + 18;
+        const midX = (minX + maxX) / 2;
+        const topY = Math.min(...group.map(d => F - d.y - 46));
+        const botY = Math.max(...group.map(d => F - d.y)) + 2;
+        ctx.strokeStyle = lineCol;
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(midX, Math.min(topY - 8, sy));
+        ctx.lineTo(midX, topY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Bracket frame spanning all interceptable enemies cleanly
+        ctx.strokeStyle = boxCol;
+        ctx.lineWidth = 2.4;
+        ctx.strokeRect(minX, topY, maxX - minX, botY - topY);
+        ctx.fillStyle = anyFinish ? 'rgba(255, 220, 102, 0.10)' : 'rgba(130, 236, 255, 0.08)';
+        ctx.fillRect(minX, topY, maxX - minX, botY - topY);
+        // Compact ×N badge at bracket top
+        ctx.font = '900 13px system-ui, "Hiragino Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#140c1f';
+        ctx.strokeText(`×${group.length} 同時`, midX, topY - 8);
+        ctx.fillStyle = anyFinish ? '#ffec94' : '#a8f4ff';
+        ctx.fillText(`×${group.length} 同時`, midX, topY - 8);
+      } else {
+        ctx.strokeStyle = lineCol;
+        ctx.lineWidth = isFinish ? 2.4 : 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(tx, Math.min(ty - 24, sy));
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = boxCol;
+        ctx.lineWidth = isFinish ? 2.4 : 2;
+        ctx.strokeRect(tx - 16, ty - 22, 32, 42);
+      }
+
+      // One-time Stage 1 learning hint ONLY (never answer-prompt on later stages!)
       if (opp.learn === 'highArrow') {
         ctx.font = '900 14px system-ui, "Hiragino Sans", sans-serif';
         ctx.textAlign = 'center';
@@ -1785,9 +1880,12 @@ function drawOpportunities(ctx, run, camera, time) {
 function paintActor(ctx, body, camera, time, tick, deadCount, remainingCount = 1, deadIndex = 0, run = null) {
   const isHurt = !body.isHero && tick < body.hurtUntilTick;
   const isGhost = !body.isHero && (body.recovering || tick < body.ghostUntilTick);
-  const isTargeted = !body.isHero && Boolean(run?.opportunities?.some(o => o.kind !== 'waitOverhead' && o.target === body));
+  const activeAttackOpp = Boolean(run?.opportunities?.some(o => o.kind === 'baitProjectile' || o.kind === 'baitTrap'));
+  const isTargeted = !body.isHero && Boolean(run?.opportunities?.some(o =>
+    o.kind !== 'waitOverhead' && (o.targets ? o.targets.includes(body) : o.target === body),
+  ));
   const isFinishable = !body.isHero && body.hp === 1 && (remainingCount <= 3 || isTargeted || body.maxHp >= 2);
-  const isLastOrLow = !body.isHero && (remainingCount <= 2 || isFinishable);
+  const isLastOrLow = !body.isHero && (remainingCount <= 2 || isFinishable) && (!activeAttackOpp || isTargeted);
   const hurtJolt = isHurt ? Math.sin(tick * 2.6) * 3 : 0;
 
   const x = body.x - camera + hurtJolt;
@@ -2012,7 +2110,7 @@ function drawEffects(ctx, camera, now, effects) {
       : e.type === 'explosion' ? 0.46
       : e.type === 'chain' ? 0.85
       : e.type === 'lastOne' ? 1.05
-      : e.type === 'allDefeated' ? 1.25
+      : e.type === 'allDefeated' ? 1.55
       : 0.55;
     if (age < 0 || age > maxAge) continue;
 
@@ -2022,21 +2120,29 @@ function drawEffects(ctx, camera, now, effects) {
 
     if (e.type === 'allDefeated') {
       const p = age / maxAge;
-      const alpha = p < 0.15 ? p / 0.15 : Math.max(0, 1 - (p - 0.55) / 0.45);
-      // Expanding golden victory shockwave ring (Sec. 39)
-      if (p < 0.48) {
+      const alpha = p < 0.12 ? p / 0.12 : Math.max(0, 1 - (p - 0.62) / 0.38);
+      const kx = (e.killX ?? e.x) - camera;
+      const ky = F - (e.killY ?? e.y) - 19;
+      // Causal knockout shockwave ring right at the final-kill spot!
+      if (p < 0.45) {
+        const kp = p / 0.45;
         ctx.save();
-        ctx.globalAlpha = Math.max(0, 1 - p / 0.48) * 0.85;
-        ctx.strokeStyle = '#ffef9e';
-        ctx.lineWidth = 4.5 * (1 - p / 0.48) + 1;
+        ctx.globalAlpha = Math.max(0, 1 - kp) * 0.90;
+        ctx.strokeStyle = '#fff099';
+        ctx.lineWidth = 5 * (1 - kp) + 1.2;
         ctx.beginPath();
-        ctx.arc(px, py, 20 + p * 340, 0, Math.PI * 2);
+        ctx.arc(kx, ky, 14 + kp * 145, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ff9866';
+        ctx.lineWidth = 2.6 * (1 - kp) + 0.8;
+        ctx.beginPath();
+        ctx.arc(px, py, 20 + kp * 260, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
       ctx.globalAlpha = alpha;
       const bx = W * 0.5;
-      const by = 128 - p * 18;
+      const by = 122 - p * 16;
       // Golden starburst behind banner
       ctx.strokeStyle = '#ffe985';
       ctx.lineWidth = 2.5;
@@ -2052,9 +2158,18 @@ function drawEffects(ctx, camera, now, effects) {
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 6;
       ctx.strokeStyle = '#1b0f22';
-      ctx.strokeText(e.text || '全員撃退！出口へ!!', bx, by);
+      ctx.strokeText(e.text || '死者全滅！出口へ走れ！', bx, by);
       ctx.fillStyle = '#ffec99';
-      ctx.fillText(e.text || '全員撃退！出口へ!!', bx, by);
+      ctx.fillText(e.text || '死者全滅！出口へ走れ！', bx, by);
+      // Causal subtitle so players immediately know WHICH trap delivered the final blow!
+      if (e.subText) {
+        ctx.font = '800 15px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = '#160b1d';
+        ctx.strokeText(e.subText, bx, by + 29);
+        ctx.fillStyle = '#d4f6ff';
+        ctx.fillText(e.subText, bx, by + 29);
+      }
       ctx.restore();
       continue;
     }
@@ -2287,7 +2402,7 @@ function drawEffects(ctx, camera, now, effects) {
   }
 }
 
-export function draw(ctx, stage, run, scene, now, effects, shake = null, retryIds = null) {
+export function draw(ctx, stage, run, scene, now, effects, shake = null, retryHints = null) {
   const cover = scene === 'title' || scene === 'ending';
   const worldTime = run ? run.tick / PHYSICS.hz : 0;
   const tick = run?.tick ?? 0;
@@ -2302,7 +2417,7 @@ export function draw(ctx, stage, run, scene, now, effects, shake = null, retryId
   if (cover) {
     titleMotif(ctx, stage, now);
   } else {
-    course(ctx, stage, run, camera, tick, worldTime, retryIds);
+    course(ctx, stage, run, camera, tick, worldTime, retryHints);
     if (run) {
       // Crisp horizontal rush speed-lines (intensify on boost, final duel, or escape sprint)
       const boosted = run.hero.zoneEffect === 'iceSlip' || (run.hero.zoneEffect === 'conveyor' && run.hero.zoneDir > 0) || run.remaining <= 1;

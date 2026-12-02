@@ -1,7 +1,7 @@
 export const ui = {
-  version: 'Ver.6.1',
+  version: 'Ver.6.2',
   title: 'PROJECT GRIM',
-  genre: 'ワンボタン・パズルアクション / Ver.6.1',
+  genre: 'ワンボタン・パズルアクション / Ver.6.2',
   hook: '跳べば、死者も跳ぶ。走れば、罠が後ろを襲う。\n迫る危険を逆手に取り、怒り狂う死者を全員撃退して逃げ切れ！',
   start: 'ゲームを始める',
   resume: '続きから始める',
@@ -41,7 +41,19 @@ export const ui = {
   // Cumulative clear/fail tally (never falsely labeled as simultaneous!)
   totalDefeated: (defeated, total) => `撃退 ${defeated} / ${total}体`,
   // In-game simultaneous/chain defeat callout (only >= 2 in same burst/chain!)
-  multiDefeat: count => (count >= 2 ? `同時撃退 ${count}体!!` : '撃退！'),
+  multiDefeat: (count, causeLabel = '') => {
+    if (count >= 2) return causeLabel ? `同時撃退 ${count}体!!（${causeLabel}）` : `同時撃退 ${count}体!!`;
+    return causeLabel ? `${causeLabel}で撃破！` : '撃退！';
+  },
+  finalKillSub: (label, actorName, chainType = null) => {
+    if (chainType) return `${ui.chainLabel(chainType)} ${label}で ${actorName} を撃破！`;
+    return `「${label}」で ${actorName} を撃破！`;
+  },
+  hintAction: kind => ({
+    overhead: '通過後に跳ぶ',
+    switch: '跳ばずに踏む',
+    ground: '早跳び狙い',
+  }[kind] || '狙い直し'),
   damageCombo: count => (count >= 2 ? `${count}連続 HIT!` : '1 HIT!'),
   tally: (count, totalHp) => `追跡者 ${count} 体 / 合計HP ${totalHp}`,
   reasons: {
@@ -110,12 +122,13 @@ export const ui = {
       const passed = [];
       for (const s of summary.survivors) {
         for (const t of s.passedTraps) {
-          const text = `${t.pct}% ${t.label}`;
+          const action = t.hintKind === 'overhead' ? '（通過後に跳ぶ）' : t.hintKind === 'ground' ? '（早跳び狙い）' : '';
+          const text = `${t.pct}% ${t.label}${action}`;
           if (!passed.includes(text)) passed.push(text);
         }
       }
       if (passed.length) {
-        lines.push(`残存者が素通りした仕掛け: ${passed.slice(-3).join(' / ')}`);
+        lines.push(`残存者が素通り: ${passed.slice(-2).join(' / ')}`);
       }
       if (summary.unpressedSwitches > 0) {
         lines.push(`未作動の床スイッチ ${summary.unpressedSwitches}箇所（跳ばずに踏むと後方へ連鎖）`);

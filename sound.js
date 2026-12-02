@@ -1,4 +1,4 @@
-import { assets } from './assets.js?v=20261207-1';
+import { assets } from './assets.js?v=20261208-1';
 
 // Midi note number -> frequency (Hz)
 function midi(n) {
@@ -475,16 +475,18 @@ export class Sound {
         this.noiseBurst(now, 0.055, 2400, 'highpass', 0.16, fx);
         break;
       case 'multi_defeat':
-        // Big multi-kill chord pop!
-        this.tone(now, 523 * pitchBoost, 659 * pitchBoost, 0.11, 'triangle', 0.31, fx);
-        this.tone(now + 0.05, 659 * pitchBoost, 784 * pitchBoost, 0.13, 'triangle', 0.31, fx);
-        this.tone(now + 0.10, 784 * pitchBoost, 1046 * pitchBoost, 0.18, 'sine', 0.35, fx);
-        this.noiseBurst(now, 0.08, 3000, 'highpass', 0.17, fx);
+        // Big multi-kill chord pop + bright cascading overtone above BGM!
+        this.tone(now, 523 * pitchBoost, 659 * pitchBoost, 0.11, 'triangle', 0.32, fx);
+        this.tone(now + 0.045, 659 * pitchBoost, 784 * pitchBoost, 0.13, 'triangle', 0.32, fx);
+        this.tone(now + 0.09, 784 * pitchBoost, 1046 * pitchBoost, 0.19, 'sine', 0.36, fx);
+        this.tone(now + 0.13, 1046 * pitchBoost, 1318 * pitchBoost, 0.16, 'sine', 0.24, fx);
+        this.noiseBurst(now, 0.08, 3200, 'highpass', 0.18, fx);
         break;
       case 'chain_bonus':
-        // Golden chain-reaction chime
-        this.tone(now, 660, 880, 0.09, 'triangle', 0.26, fx);
-        this.tone(now + 0.06, 880, 1175, 0.13, 'sine', 0.28, fx);
+        // Golden chain-reaction chime with sparkling upper harmonic
+        this.tone(now, 660, 880, 0.09, 'triangle', 0.28, fx);
+        this.tone(now + 0.055, 880, 1175, 0.13, 'sine', 0.30, fx);
+        this.tone(now + 0.105, 1175, 1568, 0.14, 'sine', 0.20, fx);
         break;
       case 'last_one':
         // Crisp 2-note dramatic duel cue when only 1 pursuer remains
