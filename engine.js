@@ -1,4 +1,4 @@
-import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261206-1';
+import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261207-1';
 
 export const STEP = 1 / PHYSICS.hz;
 const HALF = BODY.width / 2;
@@ -454,8 +454,10 @@ export function start(stage) {
     lastOneEmitted: false,
     closestGap: dead.length ? dead[0].gap : 999,
     dangerNear: false,
+    frontDangerUrgent: false,
     jumpReady: true,
     jumpBuffered: false,
+    heroForcedAir: false,
     opportunities: [],
     tick: 0,
     remaining: dead.length,
@@ -1377,7 +1379,7 @@ export function advance(run, pressed = false) {
         }
       } else if (!body.isHero && p.prevX + p.width >= body.x - HALF && p.x + p.width < body.x - HALF) {
         if (!body.hitKeys.has(p.uid)) {
-          recordPassedTrap(run, body, p.uid, p.style, p.label);
+          recordPassedTrap(run, body, p.spawnerId || p.uid, p.style, p.label);
         }
       }
     }
@@ -1418,25 +1420,83 @@ export function advance(run, pressed = false) {
   run.dangerNear =
     run.projectiles.some(p => p.active && p.x >= hero.x - 40 && p.x <= hero.x + 320) ||
     trapSamples.some(([raw, , after]) => after && (raw.x ?? raw.pivotX ?? 0) >= hero.x - 20 && (raw.x ?? raw.pivotX ?? 0) <= hero.x + 260);
+  // Front lethal danger priority flag (Sec. 8 & 41: suppress rear visual noise when survival demands focus)
+  const frontProjDanger = run.projectiles.some(p =>
+    p.active && p.y < 44 && p.x + p.width >= hero.x - 14 && p.x <= hero.x + 225,
+  );
+  const frontTrapDanger = trapSamples.some(([raw, , after]) => {
+    const st = after ? null : trapState(raw, tick, run);
+    const activeOrWarn = Boolean(after || st?.warning);
+    if (!activeOrWarn) return false;
+    const tx = raw.kind === 'pendulum' || raw.kind === 'firebar' ? raw.pivotX : (after?.x ?? raw.x ?? 0);
+    const ty = after?.y ?? raw.y ?? 0;
+    return ty < 42 && tx >= hero.x - 12 && tx <= hero.x + 210;
+  });
+  const frontPitDanger =
+    stage.pits.some(pit => pit.x <= hero.x + 150 && pit.end >= hero.x - 8) ||
+    run.collapsibles.some(c => c.state === 'collapsed' && c.x <= hero.x + 150 && c.end >= hero.x - 8);
+  run.frontDangerUrgent = frontProjDanger || frontTrapDanger || frontPitDanger;
   run.jumpReady = hero.grounded || (!hero.jumpedSinceGround && hero.vy <= 0 && (tick - hero.lastGroundedTick) <= COYOTE_TICKS);
   run.jumpBuffered = hero.jumpBufferTicks > 0;
+  run.heroForcedAir = !hero.grounded && (tick - hero.lastSpringTick < 78 || tick - hero.lastGeyserTick < 78);
 
-  // Compute physically grounded attack opportunities (never hints an impossible hit!)
+  // Compute physically grounded attack opportunities with exact hero-clearance physics (Sec. 8, 9, 10, 37)
   const opportunities = [];
   if (livingDead.length > 0 && hero.alive) {
-    // 1) Overhead / high-arc projectile that has already passed Grim's front & approaches living dead
+    const halfG = PHYSICS.gravity / 2;
+    const v0 = PHYSICS.impulse;
+
+    // 1) Overhead / high-arc projectiles: strictly separate WAIT (unsafe for Grim) vs ATTACK READY (100% safe & hits dead)
     for (const p of run.projectiles) {
       if (!p.active || (p.vx ?? 0) >= -20) continue;
-      const isBaitable = (p.y >= 42 && (p.motion === 'horizontal' || p.motion === 'boomerang' || p.motion === 'sine')) ||
-        (p.motion === 'bounce' && p.y >= 38);
-      if (!isBaitable) continue;
-      if (p.x > hero.x + 18) continue; // still in front of Grim
+      const isOverhead = (p.y >= 44 && (p.motion === 'horizontal' || p.motion === 'boomerang' || p.motion === 'sine')) ||
+        (p.motion === 'bounce' && p.y >= 40);
+      if (!isOverhead) continue;
+
+      const needY = Math.max(0, p.y - BODY.height);
+      const disc = v0 * v0 - 4 * halfG * needY;
+      const tReach = disc >= 0 ? (v0 - Math.sqrt(disc)) / (2 * halfG) : 0.055;
+      // Extra 25ms + 8px clearance cushion guarantees Grim NEVER clips the projectile when baitProjectile shows!
+      const tSafe = tReach + 0.025;
+      const projTailAtSafe = (p.x + p.width) + p.vx * tSafe;
+      const heroBackAtSafe = (hero.x - HALF) + stage.speed * tSafe;
+      const heroSafeToJump = projTailAtSafe < heroBackAtSafe - 8;
+
+      if (!heroSafeToJump) {
+        // Still approaching or directly over Grim's jump arc -> WAIT phase (never show "jump now"!)
+        if (p.x <= hero.x + 250 && p.x + p.width >= hero.x - 16) {
+          opportunities.push({
+            kind: 'waitOverhead',
+            x: p.x + p.width / 2,
+            y: p.y + p.height / 2,
+            proj: p,
+            target: livingDead[0],
+            learn: p.learn ?? null,
+            priority: p.learn ? 5 : 2,
+          });
+        }
+        continue;
+      }
+
+      // Hero is 100% safe to jump -> check which living dead enemy will physically intercept p on jump!
+      const tEnd = Math.min(0.60, (2 * v0) / PHYSICS.gravity - tReach);
       let bestDead = null;
-      let bestDist = Infinity;
+      let bestScore = -Infinity;
       for (const d of livingDead) {
+        if (!d.grounded && d.vy <= 0 && d.y < 6) continue;
+        const tailAtReach = (p.x + p.width) + p.vx * tReach;
+        const deadBackAtReach = (d.x - HALF) + stage.speed * tReach;
+        if (tailAtReach < deadBackAtReach - 4) continue; // already passed behind this enemy
+
+        const frontAtEnd = p.x + p.vx * tEnd;
+        const deadFrontAtEnd = (d.x + HALF) + stage.speed * tEnd;
+        if (frontAtEnd > deadFrontAtEnd + 6) continue; // too far ahead to reach before landing
+
+        // Prefer 1-HP finish targets (Sec. 37) and closer targets
         const dx = (p.x + p.width / 2) - d.x;
-        if (dx >= -8 && dx <= 240 && dx < bestDist) {
-          bestDist = dx;
+        const score = (d.hp === 1 ? 1000 : 0) - Math.abs(dx - 75);
+        if (score > bestScore) {
+          bestScore = score;
           bestDead = d;
         }
       }
@@ -1445,24 +1505,31 @@ export function advance(run, pressed = false) {
           kind: 'baitProjectile',
           x: p.x + p.width / 2,
           y: p.y + p.height / 2,
+          proj: p,
           target: bestDead,
           learn: p.learn ?? null,
+          priority: (p.learn ? 6 : 3) + (bestDead.hp === 1 ? 2 : 0),
         });
       }
     }
-    // 2) Overhead gear / firebar Grim has already cleared while a living dead approaches it
+
+    // 2) Overhead gear / firebar Grim has safely cleared while a living dead approaches it
     for (const [raw, , after] of trapSamples) {
       if (!after || (raw.kind !== 'gear' && raw.kind !== 'firebar')) continue;
       const tx = raw.kind === 'firebar' ? raw.pivotX : after.x + after.width / 2;
       const ty = raw.kind === 'firebar' ? raw.pivotY : (after.y + after.top) / 2;
-      if (tx > hero.x + 12) continue;
+      const halfSpan = raw.kind === 'firebar' ? (raw.armLen ?? 58) * 0.65 : after.width / 2;
+      if (tx + halfSpan > hero.x - HALF - 6) continue;
       let bestDead = null;
-      let bestDist = Infinity;
+      let bestScore = -Infinity;
       for (const d of livingDead) {
         const dx = tx - d.x;
-        if (dx >= 14 && dx <= 185 && dx < bestDist) {
-          bestDist = dx;
-          bestDead = d;
+        if (dx >= 10 && dx <= 190) {
+          const score = (d.hp === 1 ? 1000 : 0) - dx;
+          if (score > bestScore) {
+            bestScore = score;
+            bestDead = d;
+          }
         }
       }
       if (bestDead) {
@@ -1472,15 +1539,18 @@ export function advance(run, pressed = false) {
           y: ty,
           target: bestDead,
           learn: null,
+          priority: 2 + (bestDead.hp === 1 ? 1 : 0),
         });
       }
     }
+
     // 3) Unpressed hero floor switch ahead of Grim while dead pursue in chain range
     for (const sw of run.switches ?? []) {
       if (sw.pressed) continue;
       const dx = sw.x - hero.x;
       if (dx >= -24 && dx <= 240) {
-        const target = livingDead.find(d => hero.x - d.x >= 45 && hero.x - d.x <= 320);
+        const target = livingDead.find(d => d.hp === 1 && hero.x - d.x >= 45 && hero.x - d.x <= 340)
+          ?? livingDead.find(d => hero.x - d.x >= 45 && hero.x - d.x <= 340);
         if (target) {
           opportunities.push({
             kind: 'switchReady',
@@ -1489,12 +1559,14 @@ export function advance(run, pressed = false) {
             target,
             sw,
             learn: sw.learn ?? null,
+            priority: sw.learn ? 6 : 3,
           });
         }
       }
     }
   }
-  run.opportunities = opportunities;
+  opportunities.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+  run.opportunities = opportunities.slice(0, 2);
 
   run.tick++;
   if (run.outcome === 'running' && hero.x >= stage.goal - 1e-8) {

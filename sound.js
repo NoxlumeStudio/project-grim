@@ -1,4 +1,4 @@
-import { assets } from './assets.js?v=20261206-1';
+import { assets } from './assets.js?v=20261207-1';
 
 // Midi note number -> frequency (Hz)
 function midi(n) {
@@ -175,11 +175,11 @@ export class Sound {
     const t = this.context.currentTime;
     const muteScale = this.settings.muted ? 0 : 1;
     this.masterGain.gain.setTargetAtTime(muteScale, t, 0.015);
-    this.musicBus.gain.setTargetAtTime(this.settings.bgmVolume * 0.38, t, 0.02);
-    this.effectBus.gain.setTargetAtTime(this.settings.sfxVolume * 0.62, t, 0.02);
-    // Warning bus sits slightly proud of BGM & SFX so trap telegraphs stay legible
-    this.warnBus.gain.setTargetAtTime(this.settings.sfxVolume * 0.78, t, 0.02);
-    this.ambienceBus.gain.setTargetAtTime(this.settings.sfxVolume * 0.30, t, 0.02);
+    this.musicBus.gain.setTargetAtTime(this.settings.bgmVolume * 0.34, t, 0.02);
+    this.effectBus.gain.setTargetAtTime(this.settings.sfxVolume * 0.64, t, 0.02);
+    // Warning bus sits cleanly above BGM & SFX so trap telegraphs are never buried
+    this.warnBus.gain.setTargetAtTime(this.settings.sfxVolume * 0.84, t, 0.02);
+    this.ambienceBus.gain.setTargetAtTime(this.settings.sfxVolume * 0.28, t, 0.02);
   }
 
   setMusicState(next) {
@@ -492,11 +492,13 @@ export class Sound {
         this.tone(now + 0.075, 880, 932, 0.14, 'sawtooth', 0.16, fx, 2200);
         break;
       case 'allDefeated':
-        // Triumphant "ALL DEAD CLEARED! ESCAPE!" fanfare
-        this.tone(now, 523, 523, 0.08, 'triangle', 0.30, fx);
-        this.tone(now + 0.07, 659, 659, 0.08, 'triangle', 0.30, fx);
-        this.tone(now + 0.14, 784, 784, 0.09, 'triangle', 0.32, fx);
-        this.tone(now + 0.22, 1046, 1060, 0.26, 'sine', 0.36, fx);
+        // Triumphant final-blow knockout punch + "ALL DEAD CLEARED! ESCAPE!" fanfare
+        this.tone(now, 240, 680, 0.07, 'triangle', 0.32, fx);
+        this.noiseBurst(now, 0.07, 2600, 'highpass', 0.20, fx);
+        this.tone(now + 0.04, 523, 523, 0.08, 'triangle', 0.32, fx);
+        this.tone(now + 0.11, 659, 659, 0.08, 'triangle', 0.32, fx);
+        this.tone(now + 0.18, 784, 784, 0.10, 'triangle', 0.34, fx);
+        this.tone(now + 0.26, 1046, 1066, 0.30, 'sine', 0.38, fx);
         break;
       case 'death':
         // Comical cartoon slide-whistle fall + flat splat!

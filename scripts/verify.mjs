@@ -1,5 +1,5 @@
-import { STAGES, PHYSICS } from '../stages.js?v=20261206-1';
-import { advance, start } from '../engine.js?v=20261206-1';
+import { STAGES, PHYSICS } from '../stages.js?v=20261207-1';
+import { advance, start } from '../engine.js?v=20261207-1';
 
 function simulateTicks(stage, jumpTicks) {
   const run = start(stage);
@@ -180,10 +180,40 @@ function testContinuousContactDeduplication() {
   return { pass: gearHits === 1 && fbHits <= 1, gearHits, fbHits };
 }
 
-console.log('=== PROJECT GRIM Ver.6.0 FULL 8-STAGE VERIFICATION ===\n');
+// Ver.6.1 Sec.9 check: jumping on ANY tick where ST1 Beat 1 shows 'baitProjectile' MUST NEVER kill Grim & MUST hit!
+function testStage1BaitArrowSafety() {
+  const st1 = STAGES[0];
+  const probe = start(st1);
+  const baitTicks = [];
+  for (let t = 0; t < 420; t++) {
+    advance(probe, false);
+    if (probe.opportunities.some(o => o.kind === 'baitProjectile' && o.learn === 'highArrow')) {
+      baitTicks.push(probe.tick);
+    }
+  }
+  let heroDeaths = 0;
+  let pharaohHits = 0;
+  let anyDeadHits = 0;
+  for (const jt of baitTicks) {
+    const r = start(st1);
+    for (let t = 0; t < jt + 90 && r.outcome === 'running'; t++) {
+      advance(r, r.tick === jt);
+    }
+    if (r.outcome === 'failed') heroDeaths++;
+    if (r.log.hits.some(h => h.cause === 'arrow')) anyDeadHits++;
+    if (r.log.hits.some(h => h.cause === 'arrow' && h.actorName === '怒れるファラオ')) pharaohHits++;
+  }
+  const windowMs = Math.round((baitTicks.length / PHYSICS.hz) * 1000);
+  const pharaohMs = Math.round((pharaohHits / PHYSICS.hz) * 1000);
+  return { pass: baitTicks.length > 0 && heroDeaths === 0 && pharaohMs >= 260, windowMs, pharaohMs, heroDeaths, anyDeadHits, totalTicks: baitTicks.length };
+}
+
+console.log('=== PROJECT GRIM Ver.6.1 FULL 8-STAGE VERIFICATION ===\n');
 
 const dedup = testContinuousContactDeduplication();
-console.log(`[Sec.16 Contact-Entry Multi-Hit Test] pass=${dedup.pass} (gearHits=${dedup.gearHits}, firebarHits=${dedup.fbHits})\n`);
+console.log(`[Sec.16 Contact-Entry Multi-Hit Test] pass=${dedup.pass} (gearHits=${dedup.gearHits}, firebarHits=${dedup.fbHits})`);
+const baitSafety = testStage1BaitArrowSafety();
+console.log(`[Ver.6.1 ST1 High-Arrow Bait Safety] pass=${baitSafety.pass} (baitWindow=${baitSafety.windowMs}ms, pharaohWindow=${baitSafety.pharaohMs}ms, heroDeaths=${baitSafety.heroDeaths}/${baitSafety.totalTicks})\n`);
 
 let allCleared = true;
 let allSurvivalLeftDead = true;
@@ -247,7 +277,7 @@ for (const stage of STAGES) {
   console.log(`  No-jump: ${noJumpRun.outcome}(${noJumpRun.cause}@${(noJumpRun.tick / 120).toFixed(2)}s) | Mash: ${mashRun.outcome}(${mashRun.cause}@${(mashRun.tick / 120).toFixed(2)}s) | Rhythm: ${rhythmRun.outcome}(${rhythmRun.cause}@${(rhythmRun.tick / 120).toFixed(2)}s)\n`);
 }
 
-console.log(`SUMMARY: dedup=${dedup.pass} | allCleared=${allCleared} | allSurvivalLeftDead=${allSurvivalLeftDead} | allLowRoof=${allLowRoof} | allNoEarlyWipe=${allNoEarlyWipe} | allMaxTickOne=${allMaxTickOne} | allLateFinish=${allLateFinish} | allTightPacing=${allTightPacing}`);
-if (!dedup.pass || !allCleared || !allSurvivalLeftDead || !allLowRoof || !allNoEarlyWipe || !allMaxTickOne || !allLateFinish || !allTightPacing) {
+console.log(`SUMMARY: dedup=${dedup.pass} | baitSafe=${baitSafety.pass} | allCleared=${allCleared} | allSurvivalLeftDead=${allSurvivalLeftDead} | allLowRoof=${allLowRoof} | allNoEarlyWipe=${allNoEarlyWipe} | allMaxTickOne=${allMaxTickOne} | allLateFinish=${allLateFinish} | allTightPacing=${allTightPacing}`);
+if (!dedup.pass || !baitSafety.pass || !allCleared || !allSurvivalLeftDead || !allLowRoof || !allNoEarlyWipe || !allMaxTickOne || !allLateFinish || !allTightPacing) {
   process.exitCode = 1;
 }

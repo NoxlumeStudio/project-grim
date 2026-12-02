@@ -1,11 +1,11 @@
-import { STAGES } from './stages.js?v=20261206-1';
-import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261206-1';
-import { draw, VIEW } from './render.js?v=20261206-1';
-import { ui } from './strings.js?v=20261206-1';
-import { readProgress, remember, rememberCurrent, readSettings, saveSettings } from './progress.js?v=20261206-1';
-import { Sound } from './sound.js?v=20261206-1';
-import { bindInput } from './input.js?v=20261206-1';
-import { assets } from './assets.js?v=20261206-1';
+import { STAGES } from './stages.js?v=20261207-1';
+import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261207-1';
+import { draw, VIEW } from './render.js?v=20261207-1';
+import { ui } from './strings.js?v=20261207-1';
+import { readProgress, remember, rememberCurrent, readSettings, saveSettings } from './progress.js?v=20261207-1';
+import { Sound } from './sound.js?v=20261207-1';
+import { bindInput } from './input.js?v=20261207-1';
+import { assets } from './assets.js?v=20261207-1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('world');
@@ -30,7 +30,7 @@ let comboUntil = 0;
 const RETRY_DELAY = 0.32;
 let retryAt = 0;
 let pressUntil = 0;
-let landedUntil = 0;
+let slowMoUntil = 0;
 let shakePower = 0;
 let shakeUntil = 0;
 let retryHighlightStage = -1;
@@ -190,7 +190,7 @@ function play() {
   comboUntil = 0;
   shakePower = 0;
   shakeUntil = 0;
-  retryAt = pressUntil = landedUntil = 0;
+  retryAt = pressUntil = slowMoUntil = 0;
   $('jump').removeAttribute('data-press');
   $('jump').dataset.state = 'ready';
   $('jump-status').textContent = '';
@@ -359,7 +359,9 @@ function tick() {
       case 'allDefeated': {
         effects.push({ type: 'allDefeated', x: run.hero.x, y: run.hero.y, text: ui.allDefeated, at: now });
         audio.play('allDefeated');
-        triggerShake(2.6, 0.16);
+        triggerShake(3.0, 0.18);
+        // Brief non-desyncing impact slow-mo accent on final kill (Sec. 12 & 39)
+        slowMoUntil = now + 0.12;
         break;
       }
       case 'death': {
@@ -375,7 +377,6 @@ function tick() {
       }
       case 'land': {
         if (event.actor === run.hero) {
-          landedUntil = now + 0.24;
           effects.push({ type: 'landDust', x: run.hero.x, y: run.hero.y, at: now });
           audio.play('land');
         }
@@ -479,6 +480,7 @@ function tick() {
     comboUntil = now + 0.42;
     audio.play(combo >= 2 ? 'multi_defeat' : 'defeat', combo - 1);
     triggerShake(combo >= 2 ? 3.2 : 2.1, 0.13);
+    if (combo >= 2 && now >= slowMoUntil) slowMoUntil = now + 0.095;
   } else if (damaged) {
     combo = (now < comboUntil && comboType === 'hit' ? combo : 0) + damaged;
     comboType = 'hit';
@@ -521,7 +523,8 @@ function frame(ms) {
   last = now;
 
   if (scene === 'play' && !document.hidden) {
-    accumulation += delta < 0.3 ? delta : 0;
+    const timeScale = now < slowMoUntil ? 0.36 : 1;
+    accumulation += (delta < 0.3 ? delta : 0) * timeScale;
     while (accumulation >= STEP && scene === 'play') {
       tick();
       accumulation -= STEP;
@@ -537,7 +540,7 @@ function frame(ms) {
 
   if (scene === 'play' && now >= pressUntil) {
     $('jump').removeAttribute('data-press');
-    $('jump-status').textContent = run?.jumpBuffered ? ui.buffered : now < landedUntil ? ui.landed : '';
+    $('jump-status').textContent = run?.jumpBuffered ? ui.buffered : '';
   }
 
   if (scene === 'failed' && $('action').disabled && performance.now() / 1000 >= retryAt) {

@@ -1,7 +1,7 @@
 export const ui = {
-  version: 'Ver.6.0',
+  version: 'Ver.6.1',
   title: 'PROJECT GRIM',
-  genre: 'ワンボタン・パズルアクション / Ver.6.0',
+  genre: 'ワンボタン・パズルアクション / Ver.6.1',
   hook: '跳べば、死者も跳ぶ。走れば、罠が後ろを襲う。\n迫る危険を逆手に取り、怒り狂う死者を全員撃退して逃げ切れ！',
   start: 'ゲームを始める',
   resume: '続きから始める',
@@ -23,7 +23,10 @@ export const ui = {
   allDefeated: '死者全滅！出口へ走れ！',
   chainLabel: type => ({
     'switch->domino': 'スイッチ連鎖！',
+    'switch->collapse': '氷床崩落連鎖！',
+    'switch->spawner': '氷柱落下連鎖！',
     'boulder->domino': '大岩ドミノ連鎖！',
+    'snowball->domino': '雪玉ドミノ連鎖！',
     'cannonball->explosion': '砲弾直撃・大爆発！',
     'chainBarrel->explosion': '誘爆連鎖！',
     'deadTouch->explosion': '火薬樽起爆！',
@@ -112,10 +115,10 @@ export const ui = {
         }
       }
       if (passed.length) {
-        lines.push(`残存者が素通りした罠: ${passed.slice(-3).join(' / ')}`);
+        lines.push(`残存者が素通りした仕掛け: ${passed.slice(-3).join(' / ')}`);
       }
       if (summary.unpressedSwitches > 0) {
-        lines.push(`未作動の踏みスイッチ ${summary.unpressedSwitches}箇所（跳び越えずに踏むと後方へ連鎖）`);
+        lines.push(`未作動の床スイッチ ${summary.unpressedSwitches}箇所（跳ばずに踏むと後方へ連鎖）`);
       }
     } else {
       lines.push(`進行度 ${summary.progressPct}% / 残り死者 ${summary.remainingCount}体（残HP ${summary.remainingHp}/${summary.totalHp}）`);

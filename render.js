@@ -1,6 +1,6 @@
-import { PHYSICS } from './stages.js?v=20261206-1';
-import { trapState, spawnerTelegraph, groundAt, seesawHeightAt, geyserState, dominoBox } from './engine.js?v=20261206-1';
-import { assets, paintAsset } from './assets.js?v=20261206-1';
+import { PHYSICS } from './stages.js?v=20261207-1';
+import { trapState, spawnerTelegraph, groundAt, seesawHeightAt, geyserState, dominoBox } from './engine.js?v=20261207-1';
+import { assets, paintAsset } from './assets.js?v=20261207-1';
 
 export const VIEW = { width: 1120, height: 520, floor: 400 };
 const { width: W, height: H, floor: F } = VIEW;
@@ -982,14 +982,20 @@ function drawProjectileShape(ctx, p, x, y, w, h, time) {
       const r = Math.min(w, h) / 2;
       ctx.translate(cx, cy);
       ctx.rotate(p.angle ?? 0);
-      // High-contrast dark navy outer ring + subtle danger rim so snowball pops against ice stage!
-      circle(ctx, 'rgba(255, 108, 72, 0.28)', 0, 0, r + 4.5);
-      circle(ctx, '#e4f6ff', 0, 0, r, '#090f1f', 3.2);
-      circle(ctx, '#ffffff', -r * 0.25, -r * 0.28, r * 0.42);
-      // Embedded slate-ice chunks & rotation markers for unmistakable motion contrast
-      polygon(ctx, '#264463', [[-r * 0.55, r * 0.15], [-r * 0.15, r * 0.05], [-r * 0.28, r * 0.52]], '#090f1f', 1.2);
-      polygon(ctx, '#38638c', [[r * 0.18, -r * 0.45], [r * 0.58, -r * 0.18], [r * 0.24, r * 0.12]], '#090f1f', 1.2);
-      circle(ctx, '#1b3552', r * 0.28, r * 0.36, r * 0.18);
+      // High-contrast deep-navy outer rim + warm coral caution halo so snowball pops cleanly over ice!
+      circle(ctx, 'rgba(8, 16, 36, 0.52)', 0, 0, r + 5.5);
+      circle(ctx, 'rgba(255, 112, 76, 0.36)', 0, 0, r + 3.2);
+      circle(ctx, '#e8f8ff', 0, 0, r, '#070e20', 3.4);
+      circle(ctx, '#ffffff', -r * 0.24, -r * 0.28, r * 0.40);
+      // Bold coral spin band & slate-ice chunks for unmistakable rotation and approach readability
+      ctx.strokeStyle = '#ff6b52';
+      ctx.lineWidth = Math.max(2.2, r * 0.16);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.68, -0.5, 1.3);
+      ctx.stroke();
+      polygon(ctx, '#1b3554', [[-r * 0.58, r * 0.14], [-r * 0.12, r * 0.04], [-r * 0.28, r * 0.54]], '#070e20', 1.3);
+      polygon(ctx, '#294e78', [[r * 0.18, -r * 0.48], [r * 0.60, -r * 0.18], [r * 0.24, r * 0.14]], '#070e20', 1.3);
+      circle(ctx, '#132842', r * 0.28, r * 0.36, r * 0.19);
       break;
     }
 
@@ -1633,31 +1639,34 @@ function course(ctx, stage, run, camera, tick, time, retryIds = null) {
   drawSpawnerTelegraphs(ctx, stage, run, camera, tick, time);
   drawProjectiles(ctx, stage, run, camera, time);
 
-  // 7. Retry Highlight Markers (Sec.45: briefly spotlight traps/switches missed on the previous run)
+  // 7. Retry Highlight Markers (Sec. 35: briefly spotlight missed switches/hazards/spawners ONLY when entering view)
   if (retryIds && retryIds.size > 0 && run) {
     const pulse = 0.55 + 0.45 * Math.sin(time * 12);
+    let shownRetry = 0;
     const drawRetryBadge = (wx, wy) => {
+      if (shownRetry >= 2) return;
       const sx = wx - camera;
-      if (sx < 18 || sx > W - 18) return;
+      if (sx < 28 || sx > W - 28) return;
+      shownRetry++;
       ctx.save();
-      ctx.strokeStyle = `rgba(255, 224, 102, ${0.75 * pulse})`;
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = `rgba(255, 224, 102, ${0.72 * pulse})`;
+      ctx.lineWidth = 2;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.arc(sx, wy, 22, 0, Math.PI * 2);
+      ctx.arc(sx, wy, 20, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.font = '800 11px system-ui, "Hiragino Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = '#190f20';
-      ctx.strokeText('前回素通り', sx, wy - 27);
+      ctx.strokeText('前回素通り', sx, wy - 25);
       ctx.fillStyle = '#ffe988';
-      ctx.fillText('前回素通り', sx, wy - 27);
+      ctx.fillText('前回素通り', sx, wy - 25);
       ctx.restore();
     };
     for (const sw of run.switches ?? []) {
-      if (!sw.pressed && retryIds.has(sw.id)) {
+      if (!sw.pressed && retryIds.has(sw.id) && sw.x > run.hero.x - 40 && sw.x < run.hero.x + 360) {
         drawRetryBadge(sw.x + sw.width / 2, F - (sw.level ?? 0) - 14);
       }
     }
@@ -1665,7 +1674,12 @@ function course(ctx, stage, run, camera, tick, time, retryIds = null) {
       if (retryIds.has(h.id)) {
         const hx = h.pivotX ?? (h.x + (h.width ?? 30) / 2);
         const hy = F - ((h.y ?? 20) + ((h.top ?? 60) - (h.y ?? 20)) / 2);
-        if (hx > run.hero.x - 160 && hx < run.hero.x + 480) drawRetryBadge(hx, hy);
+        if (hx > run.hero.x - 140 && hx < run.hero.x + 340) drawRetryBadge(hx, hy);
+      }
+    }
+    for (const p of run.projectiles ?? []) {
+      if (p.active && p.spawnerId && retryIds.has(p.spawnerId) && p.x > run.hero.x - 220 && p.x < run.hero.x + 320) {
+        drawRetryBadge(p.x + p.width / 2, F - (p.y + p.height / 2));
       }
     }
   }
@@ -1685,18 +1699,50 @@ function course(ctx, stage, run, camera, tick, time, retryIds = null) {
 function drawOpportunities(ctx, run, camera, time) {
   const opps = run?.opportunities;
   if (!opps?.length) return;
-  const pulse = 0.6 + 0.4 * Math.sin(time * 22);
+  const pulse = 0.65 + 0.35 * Math.sin(time * 20);
+  const heroX = run.hero.x - camera;
+  const heroY = F - run.hero.y;
+  // Sec. 8 & 41: when front lethal danger is urgent, dim rear opportunity overlays so survival takes priority
+  const rearDim = run.frontDangerUrgent ? 0.26 : 1;
+
   for (const opp of opps) {
     const sx = opp.x - camera;
     const sy = F - opp.y;
-    const tx = opp.target.x - camera;
-    const ty = F - opp.target.y - 22;
 
     ctx.save();
+    if (opp.kind === 'waitOverhead') {
+      // Sec. 9: clearly distinguish "WAIT (still over Grim)" from "ATTACK READY (safely past Grim)"!
+      ctx.globalAlpha = opp.learn ? 0.96 : 0.78;
+      // Amber danger arc directly over Grim's jump zone while projectile hasn't cleared
+      ctx.strokeStyle = `rgba(255, 166, 78, ${0.82 * pulse})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(heroX, heroY - 48, 17, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+      circle(ctx, 'rgba(255, 136, 72, 0.16)', sx, sy, 15, `rgba(255, 176, 86, ${0.85 * pulse})`, 2);
+      if (opp.learn === 'highArrow') {
+        ctx.font = '900 13px system-ui, "Hiragino Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#1b0d14';
+        ctx.strokeText('まだ跳ぶな…', heroX, heroY - 70);
+        ctx.fillStyle = '#ffd080';
+        ctx.fillText('まだ跳ぶな…', heroX, heroY - 70);
+      }
+      ctx.restore();
+      continue;
+    }
+
+    const tx = opp.target.x - camera;
+    const ty = F - opp.target.y - 22;
+    const isFinish = opp.target.hp === 1;
+    ctx.globalAlpha = opp.learn ? 1 : rearDim;
+
     if (opp.kind === 'baitProjectile' || opp.kind === 'baitTrap') {
-      // Crisp dashed sight-line connecting passed overhead hazard -> targeted dead enemy's jump arc!
-      ctx.strokeStyle = `rgba(128, 232, 255, ${0.65 * pulse})`;
-      ctx.lineWidth = 2;
+      // Crisp dashed sightline connecting safely-passed overhead hazard -> targeted dead enemy!
+      const lineCol = isFinish ? `rgba(255, 224, 108, ${0.82 * pulse})` : `rgba(128, 234, 255, ${0.72 * pulse})`;
+      ctx.strokeStyle = lineCol;
+      ctx.lineWidth = isFinish ? 2.4 : 2;
       ctx.setLineDash([5, 5]);
       ctx.beginPath();
       ctx.moveTo(sx, sy);
@@ -1704,24 +1750,22 @@ function drawOpportunities(ctx, run, camera, time) {
       ctx.lineTo(tx, ty);
       ctx.stroke();
       ctx.setLineDash([]);
-      // Target corner ring on hazard & subtle highlight bracket on targeted dead
-      circle(ctx, 'rgba(128, 232, 255, 0.16)', sx, sy, 16, `rgba(146, 238, 255, ${0.85 * pulse})`, 2);
-      ctx.strokeStyle = `rgba(255, 228, 120, ${0.78 * pulse})`;
-      ctx.lineWidth = 2;
+      circle(ctx, isFinish ? 'rgba(255, 224, 108, 0.22)' : 'rgba(128, 232, 255, 0.16)', sx, sy, 16, lineCol, 2.2);
+      ctx.strokeStyle = isFinish ? `rgba(255, 210, 88, ${0.92 * pulse})` : `rgba(146, 238, 255, ${0.78 * pulse})`;
+      ctx.lineWidth = isFinish ? 2.4 : 2;
       ctx.strokeRect(tx - 16, ty - 22, 32, 42);
-      // One-time Stage 1 learning hint ONLY (never repeated later!)
+      // One-time Stage 1 learning hint ONLY (Sec. 10: never answer-prompt on later stages!)
       if (opp.learn === 'highArrow') {
-        ctx.font = '900 13px system-ui, "Hiragino Sans", sans-serif';
+        ctx.font = '900 14px system-ui, "Hiragino Sans", sans-serif';
         ctx.textAlign = 'center';
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = '#140c1f';
-        ctx.strokeText('跳べば後方へ命中！', (sx + tx) / 2, Math.min(sy, ty) - 24);
-        ctx.fillStyle = '#a8f4ff';
-        ctx.fillText('跳べば後方へ命中！', (sx + tx) / 2, Math.min(sy, ty) - 24);
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = '#100c1e';
+        ctx.strokeText('今だ！跳べ！', (sx + tx) / 2, Math.min(sy, ty) - 24);
+        ctx.fillStyle = '#9ef6ff';
+        ctx.fillText('今だ！跳べ！', (sx + tx) / 2, Math.min(sy, ty) - 24);
       }
     } else if (opp.kind === 'switchReady') {
-      // Soft cyan pulse ring over the floor switch & rear target bracket
-      ctx.strokeStyle = `rgba(84, 240, 216, ${0.75 * pulse})`;
+      ctx.strokeStyle = `rgba(84, 240, 216, ${0.78 * pulse})`;
       ctx.lineWidth = 2;
       ctx.strokeRect(tx - 15, ty - 22, 30, 42);
       if (opp.learn === 'switch') {
@@ -1741,7 +1785,9 @@ function drawOpportunities(ctx, run, camera, time) {
 function paintActor(ctx, body, camera, time, tick, deadCount, remainingCount = 1, deadIndex = 0, run = null) {
   const isHurt = !body.isHero && tick < body.hurtUntilTick;
   const isGhost = !body.isHero && (body.recovering || tick < body.ghostUntilTick);
-  const isLastOrLow = !body.isHero && (remainingCount === 1 || (body.maxHp >= 2 && body.hp === 1));
+  const isTargeted = !body.isHero && Boolean(run?.opportunities?.some(o => o.kind !== 'waitOverhead' && o.target === body));
+  const isFinishable = !body.isHero && body.hp === 1 && (remainingCount <= 3 || isTargeted || body.maxHp >= 2);
+  const isLastOrLow = !body.isHero && (remainingCount <= 2 || isFinishable);
   const hurtJolt = isHurt ? Math.sin(tick * 2.6) * 3 : 0;
 
   const x = body.x - camera + hurtJolt;
@@ -1763,7 +1809,7 @@ function paintActor(ctx, body, camera, time, tick, deadCount, remainingCount = 1
     }
   }
 
-  // Hero jump-ready footing halo (clear at-a-glance grounded vs airborne cue!)
+  // Hero jump-ready footing halo (Sec. 30: instant read for grounded / buffered / forced-airborne!)
   if (body.isHero) {
     if (run?.jumpReady) {
       ctx.fillStyle = 'rgba(255, 232, 168, 0.24)';
@@ -1776,17 +1822,23 @@ function paintActor(ctx, body, camera, time, tick, deadCount, remainingCount = 1
       ctx.ellipse(0, 1, 13, 3.6, 0, 0, Math.PI * 2);
       ctx.stroke();
     } else if (run?.jumpBuffered) {
-      ctx.strokeStyle = 'rgba(186, 140, 255, 0.85)';
+      ctx.strokeStyle = 'rgba(126, 244, 255, 0.90)';
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 12, 3.8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (run?.heroForcedAir) {
+      ctx.strokeStyle = 'rgba(196, 145, 255, 0.82)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(0, 2, 11, 3.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 4, 12, 3.6, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-  } else if (isLastOrLow) {
-    // Subtle pulsing focus ring on the last remaining or 1-HP boss enemy
-    const pulse = 0.42 + 0.35 * Math.sin(time * 14);
-    ctx.strokeStyle = `rgba(255, 198, 108, ${pulse})`;
-    ctx.lineWidth = 2;
+  } else if (isLastOrLow && (remainingCount <= 3 || isTargeted)) {
+    // Attractive golden finish ring when enemy is at 1 HP or down to final 1-2 pursuers (Sec. 37)
+    const pulse = 0.44 + 0.36 * Math.sin(time * 14);
+    ctx.strokeStyle = body.hp === 1 ? `rgba(255, 214, 92, ${pulse})` : `rgba(255, 198, 108, ${pulse * 0.72})`;
+    ctx.lineWidth = body.hp === 1 ? 2.2 : 1.6;
     ctx.beginPath();
     ctx.ellipse(0, -20, 17, 24, 0, 0, Math.PI * 2);
     ctx.stroke();
@@ -1922,20 +1974,25 @@ function paintActor(ctx, body, camera, time, tick, deadCount, remainingCount = 1
   ctx.restore();
 
   if (!body.isHero && body.maxHp > 0) {
+    // Sec. 23 & 41: reduce visual noise in large packs (>=5 remaining like FINAL STAGE early), emphasize when <=2 or targeted/hurt/HP1!
+    const largePack = remainingCount >= 5;
     const crowded = deadCount >= 5;
-    const emphasized = isHurt || isLastOrLow;
-    const scale = isHurt ? 1.26 : isLastOrLow ? 1.12 : 1.0;
+    const emphasized = isHurt || isTargeted || remainingCount <= 2 || isFinishable;
+    const scale = isHurt ? 1.26 : remainingCount <= 2 ? 1.18 : isFinishable ? 1.12 : largePack ? 0.82 : 1.0;
     const heartSize = (crowded ? 6.8 : 8.8) * scale;
-    const spacing = (crowded ? 9.8 : 13) * (isHurt ? 1.12 : 1.0);
+    const spacing = (crowded ? 9.8 : 13) * (isHurt ? 1.12 : largePack && !emphasized ? 0.86 : 1.0);
     const totalW = (body.maxHp - 1) * spacing;
-    // Stagger adjacent enemies' heart rows in large packs so hearts never collide!
     const staggerY = crowded ? (deadIndex % 2 === 0 ? -9 : 3) : 0;
     const baseY = y - (body.look === 'crown' || body.look === 'horn' ? 58 : 54) + staggerY;
     ctx.save();
-    ctx.globalAlpha = emphasized ? 1 : crowded ? 0.80 : 0.94;
-    // Compact dark pill backing behind hearts for crisp contrast over any backdrop
+    ctx.globalAlpha = emphasized ? 1 : largePack ? 0.56 : crowded ? 0.78 : 0.92;
     const padX = heartSize * 0.95;
-    box(ctx, emphasized ? '#240f1ee8' : '#120c18b8', x - totalW / 2 - padX, baseY - heartSize * 0.78, totalW + padX * 2, heartSize * 1.48);
+    box(ctx, emphasized ? '#240f1ee8' : '#120c18a8', x - totalW / 2 - padX, baseY - heartSize * 0.78, totalW + padX * 2, heartSize * 1.48);
+    if (isFinishable && (remainingCount <= 3 || isTargeted)) {
+      ctx.strokeStyle = '#ffd978';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(x - totalW / 2 - padX, baseY - heartSize * 0.78, totalW + padX * 2, heartSize * 1.48);
+    }
     for (let i = 0; i < body.maxHp; i++) {
       drawHeart(ctx, x - totalW / 2 + i * spacing, baseY, heartSize, i < body.hp);
     }
@@ -1966,6 +2023,17 @@ function drawEffects(ctx, camera, now, effects) {
     if (e.type === 'allDefeated') {
       const p = age / maxAge;
       const alpha = p < 0.15 ? p / 0.15 : Math.max(0, 1 - (p - 0.55) / 0.45);
+      // Expanding golden victory shockwave ring (Sec. 39)
+      if (p < 0.48) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - p / 0.48) * 0.85;
+        ctx.strokeStyle = '#ffef9e';
+        ctx.lineWidth = 4.5 * (1 - p / 0.48) + 1;
+        ctx.beginPath();
+        ctx.arc(px, py, 20 + p * 340, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.globalAlpha = alpha;
       const bx = W * 0.5;
       const by = 128 - p * 18;
