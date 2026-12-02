@@ -34,14 +34,14 @@ const JUMP_TOP = 122;
 
 const chapters = [
   // =========================================================================
-  // STAGE 1: ファラオの地下墓室 [Ver.5.2] (死者3体, HP 2・1・1 = 計4)
-  // 序盤から「跳ぶ／踏んで走る」双方の納得感ある攻撃機会を配置し、終盤の早跳び穴で決着！
+  // STAGE 1: ファラオの地下墓室 [Ver.6.0] (死者3体, HP 2・1・1 = 計4)
+  // 序盤の1回学習（高空矢狙撃＆床スイッチ踏み）→中盤の自力ファラオ狙撃→大岩ドミノ崩壊の名場面→終盤の早跳び穴決着！
   // =========================================================================
   {
     name: 'ファラオの地下墓室',
     loot: '呪われた黄金のスカラベ',
     speed: 308,
-    seconds: 21.4,
+    seconds: 21.8,
     color: ['#151626', '#234341', '#e4bc64', '#3a6960'],
     theme: 'tomb',
     lane: 422,
@@ -50,31 +50,33 @@ const chapters = [
       ['mummy', 148, 1],
       ['soldier', 206, 1],
     ],
-    intro: '金のスカラベをつかんだ。ファラオと衛兵が追ってくる。高い矢の狙撃や床スイッチ・崩れる床も使いこなせ！',
+    intro: '金のスカラベをつかんだ。ファラオと衛兵が追ってくる。高い矢の狙撃や床スイッチ・大岩ドミノで全員撃退しろ！',
     course: [
-      // 1) 高空・非貫通の矢（見送りOK／通過直後の跳躍でファラオを空中狙撃できる！）
-      [1.85, 'shot', { style: 'arrow', y: 58, height: 14, width: 38, vx: -285, lead: 1.04, pierce: false, cue: 0.08, survivalCue: null }],
-      // 2) 低空矢 ＋ 着地先の広い床スイッチ → 後方ドミノ石柱！（矢を跳んだ着地で自然に踏めて18%時点でミイラ初撃退！）
-      [3.70, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -360, lead: 1.02, pierce: false, cue: -0.18, survivalCue: -0.14 }],
-      [4.38, 'dominoChain', { id: 's1_domA', count: 1, gapFromHere: 126, spacing: 56, dir: -1, height: 50, width: 16, fallTicks: 24, chainDelayTicks: 14 }],
-      [4.38, 'switch', { width: 96, heroOnly: true, targets: [{ kind: 'domino', id: 's1_domA_0' }] }],
+      // 1) 【初回学習①】高空・非貫通の矢（通過直後の跳躍でファラオを空中狙撃！見送りも可）
+      [1.85, 'shot', { style: 'arrow', y: 58, height: 14, width: 38, vx: -285, lead: 1.04, pierce: false, learn: 'highArrow', cue: 0.08, survivalCue: null }],
+      // 2) 【初回学習②】低空矢 ＋ 着地先の広い床スイッチ → 後方ドミノ石柱！（矢を跳んだ着地で踏めて18%でミイラ撃退！）
+      [3.65, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -360, lead: 1.02, pierce: false, cue: -0.18, survivalCue: -0.14 }],
+      [4.34, 'dominoChain', { id: 's1_domA', count: 1, gapFromHere: 162, spacing: 56, dir: -1, height: 48, width: 16, fallTicks: 24, chainDelayTicks: 14 }],
+      [4.34, 'switch', { width: 96, heroOnly: true, learn: 'switch', targets: [{ kind: 'domino', id: 's1_domA_0' }] }],
       // 3) 宝箱ミミック（接近で震えて牙を剥く！早跳びで追手へプレッシャー）
-      [6.35, 'mimic', { width: 36, openH: 38, triggerLead: 185, warnTicks: 36, duration: 0.40, cue: -0.36, survivalCue: -0.22 }],
-      // 4) 巨大岩 → ドミノ石柱激突連鎖！（骸骨兵士を撃退し、ファラオを終盤へ！）
-      [8.75, 'dominoChain', { id: 's1_domB', count: 3, gapFromHere: 74, spacing: 58, dir: -1, height: 74, width: 16, fallTicks: 24, chainDelayTicks: 14 }],
-      [8.75, 'roller', { style: 'boulder', vx: -355, radius: 14, lead: 1.08, pierce: true, cue: -0.44, survivalCue: -0.14 }],
-      // 5) 石柱プレス（短い緊張の一呼吸）
-      [11.15, 'press', { width: 44, slamOffset: 0.36, period: 250, restY: 118, slamY: 0 }],
-      // 6) 低空矢の回避 → 高空矢の見送り＆立て直し狙撃チャンス
-      [13.60, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -365, lead: 1.02, pierce: false, cue: -0.16, survivalCue: -0.16 }],
-      [15.45, 'shot', { style: 'arrow', y: 60, height: 14, width: 38, vx: -305, lead: 1.02, pierce: false }],
-      // 7) 終盤の崩れる石床（跳ばずに踏み抜くと後方の追手が落ちる！）＋ 直後の低空矢
-      [17.10, 'collapse', { width: 88, delay: 0.42, style: 'stone' }],
-      [17.72, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -365, lead: 1.02, pierce: false, cue: -0.16, survivalCue: -0.16 }],
-      // 8) 早跳び落とし穴（通常回避はファラオも渡る。早跳びでファラオを落として決着！）
-      [19.30, 'pit', { width: 54, kind: 'pit', cue: -0.38, survivalCue: -0.10 }],
-      // 9) 劇的脱出の低空矢
-      [20.55, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -365, lead: 1.02, pierce: false, cue: -0.16, survivalCue: -0.16 }],
+      [6.25, 'mimic', { width: 36, openH: 38, triggerLead: 185, warnTicks: 36, duration: 0.40, cue: -0.36, survivalCue: -0.22 }],
+      // 4) 【中盤応用】ヒントなし高空矢（初回で学んだ通過後ジャンプでファラオを狙い撃てる！）
+      [8.30, 'shot', { style: 'arrow', y: 58, height: 14, width: 38, vx: -290, lead: 1.02, pierce: false }],
+      // 5) 【名場面】巨大岩 → 3連ドミノ石柱崩壊連鎖！（墓室全体が崩れ落ちるドタバタ劇で兵士を粉砕！）
+      [10.35, 'dominoChain', { id: 's1_domB', count: 3, gapFromHere: 138, spacing: 50, dir: -1, height: 64, width: 16, fallTicks: 24, chainDelayTicks: 14 }],
+      [10.35, 'roller', { style: 'boulder', vx: -355, radius: 14, lead: 1.08, pierce: true, cue: -0.44, survivalCue: -0.14 }],
+      // 6) 石柱プレス（短い緊張の一呼吸）
+      [12.55, 'press', { width: 44, slamOffset: 0.36, period: 250, restY: 118, slamY: 0 }],
+      // 7) 低空矢の回避 → 高空矢の立て直し狙撃チャンス
+      [14.65, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -365, lead: 1.02, pierce: false, cue: -0.16, survivalCue: -0.16 }],
+      [16.25, 'shot', { style: 'arrow', y: 60, height: 14, width: 38, vx: -305, lead: 1.02, pierce: false }],
+      // 8) 終盤の崩れる石床（跳ばずに踏み抜くと後方の追手が落ちる！）＋ 直後の低空矢
+      [17.75, 'collapse', { width: 88, delay: 0.42, style: 'stone' }],
+      [18.38, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -365, lead: 1.02, pierce: false, cue: -0.16, survivalCue: -0.16 }],
+      // 9) 早跳び落とし穴（通常回避はファラオも渡る。早跳びでファラオを落として決着！）
+      [19.80, 'pit', { width: 54, kind: 'pit', cue: -0.38, survivalCue: -0.10 }],
+      // 10) 劇的脱出の低空矢
+      [21.00, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -365, lead: 1.02, pierce: false, cue: -0.16, survivalCue: -0.16 }],
     ],
   },
 
@@ -100,13 +102,15 @@ const chapters = [
     course: [
       // 1) 高空・非貫通の毒矢（先頭1体だけ狙撃）
       [1.85, 'shot', { style: 'poisonArrow', y: 58, height: 13, width: 36, vx: -285, lead: 1.04, pierce: false, useTriggerX: true, cue: 0.08, survivalCue: null }],
-      // 2) 流砂ゾーン① ＋ 食虫植物（息つく間もなく接近！）
+      // 2) 流砂ゾーン① ＋ 食虫植物 ＋ 神殿スイッチ石柱（流砂と回避タイミングで隊列を崩しトーテム倒壊へ！）
       [3.55, 'quicksand', { width: 115, speedDelta: -85 }],
       [4.72, 'chomp', { width: 36, openH: 40, activeOffset: 0.04, duration: 0.36, period: 270, cueAtX: -120, survAtX: -72 }],
-      // 3) 落石（早めの空中迎撃チャンス）
-      [6.95, 'drop', { style: 'rock', targetGap: 155, hitSec: 6.95, width: 28, height: 28, gravity: 780, fireOffsets: [0], offsetStepX: -72, useTriggerX: true, cueAtX: -120, survivalCue: null }],
+      [5.80, 'dominoChain', { id: 's2_domA', count: 1, gapFromHere: 142, spacing: 56, dir: -1, height: 64, width: 16, fallTicks: 24, chainDelayTicks: 14 }],
+      [5.80, 'switch', { width: 86, heroOnly: true, targets: [{ kind: 'domino', id: 's2_domA_0' }] }],
+      // 3) 【名場面】落石 ＋ 巨大蛇①（神殿の自然と石柱が連続して群れを翻弄！）
+      [7.35, 'drop', { style: 'rock', targetGap: 155, hitSec: 7.35, width: 28, height: 28, gravity: 780, fireOffsets: [0], offsetStepX: -72, useTriggerX: true, cueAtX: -120, survivalCue: null }],
       // 4) 巨大蛇①
-      [8.98, 'snake', { width: 34, openH: 42, activeOffset: 0.04, duration: 0.36, period: 260, cueAtX: -122, survAtX: -70 }],
+      [9.25, 'snake', { width: 34, openH: 42, activeOffset: 0.04, duration: 0.36, period: 260, cueAtX: -122, survAtX: -70 }],
       // 5) 流砂ゾーン② ＋ 崩れる吊り橋 ＋ 低空毒矢
       [11.25, 'quicksand', { width: 105, speedDelta: -85 }],
       [12.20, 'collapse', { width: 88, delay: 0.38, style: 'bridge' }],
@@ -239,14 +243,16 @@ const chapters = [
       [4.25, 'boomerang', { style: 'boomerang', y: 58, width: 36, height: 22, vx: -435, accelX: 280, returnYDelta: -36, lead: 0.90, pierce: false, useTriggerX: true, cueAtX: 38, survivalCue: null }],
       // 3) 低空矢 ＋ 着地先の広い罠起動スイッチ → 後方ドミノ石柱連鎖(2本)！
       [6.65, 'shot', { style: 'arrow', y: 12, height: 11, width: 34, vx: -370, lead: 1.02, pierce: false, useTriggerX: true, cueAtX: -140, survAtX: -46 }],
-      [7.28, 'dominoChain', { id: 's5_domA', count: 2, gapFromHere: 176, spacing: 64, dir: -1, height: 76, width: 16, fallTicks: 24, chainDelayTicks: 12 }],
+      [7.28, 'dominoChain', { id: 's5_domA', count: 2, gapFromHere: 126, spacing: 86, dir: -1, height: 56, width: 16, fallTicks: 24, chainDelayTicks: 12 }],
       [7.28, 'switch', { width: 92, heroOnly: true, targets: [{ kind: 'domino', id: 's5_domA_0' }] }],
       // 4) 連続する矢（3連射: 高→低→高。低空矢の回避テンポ！）
       [9.35, 'shot', { style: 'arrow', y: 60, height: 12, width: 34, vx: -315, lead: 1.02, pierce: false, useTriggerX: true }],
       [9.90, 'shot', { style: 'arrow', y: 14, height: 12, width: 34, vx: -370, lead: 1.02, pierce: false, useTriggerX: true, cueAtX: -46, survAtX: -46 }],
       [10.60, 'shot', { style: 'arrow', y: 60, height: 12, width: 34, vx: -315, lead: 1.02, pierce: false, useTriggerX: true }],
-      // 5) 巨大石像の口から火球（空中迎撃で1ダメ！）
+      // 5) 巨大石像の口から火球 ＋ 皇帝陵第2スイッチ → ドミノ石柱連鎖！（複数スイッチ連鎖の名場面！）
       [12.85, 'shot', { style: 'fireball', sourceLook: 'statueMouth', y: 58, height: 20, width: 26, vx: -300, lead: 1.04, pierce: false, useTriggerX: true, cueAtX: 32, survivalCue: null }],
+      [13.68, 'dominoChain', { id: 's5_domB', count: 1, gapFromHere: 156, spacing: 60, dir: -1, height: 72, width: 16, fallTicks: 24, chainDelayTicks: 12 }],
+      [13.68, 'switch', { width: 88, heroOnly: true, targets: [{ kind: 'domino', id: 's5_domB_0' }] }],
       // 6) 落下石像（単発落下で1体だけ削る！）
       [15.00, 'drop', { style: 'statue', targetGap: 140, hitSec: 15.00, width: 34, height: 44, gravity: 820, fireOffsets: [0], offsetStepX: -82, useTriggerX: true, cueAtX: -120, survivalCue: null }],
       // 7) 巨大ブーメラン第2波（低空往路を早跳び回避で後衛を薙ぐ！）
@@ -592,6 +598,7 @@ export function buildStage(chapter, index) {
           vy: p.vy ?? 0,
           gravity: 0,
           pierce: p.pierce ?? false,
+          learn: p.learn ?? null,
           fireTicks: p.useTriggerX || p.waitSwitch ? [] : offsets.map(o => fireTick + o),
           fireOffsets: offsets,
           offsetStepX: p.offsetStepX ?? 0,
@@ -1134,6 +1141,7 @@ export function buildStage(chapter, index) {
           danger: p.danger ?? false,
           heroOnly: p.heroOnly ?? false,
           byRoller: p.byRoller ?? false,
+          learn: p.learn ?? null,
           targets: p.targets ?? [],
         });
         break;

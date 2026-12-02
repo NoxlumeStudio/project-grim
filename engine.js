@@ -1,4 +1,4 @@
-import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261205-1';
+import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261206-1';
 
 export const STEP = 1 / PHYSICS.hz;
 const HALF = BODY.width / 2;
@@ -451,10 +451,12 @@ export function start(stage) {
     brokenTargets: new Set(),
     warnedKeys: new Set(),
     allDefeatedEmitted: false,
+    lastOneEmitted: false,
     closestGap: dead.length ? dead[0].gap : 999,
     dangerNear: false,
     jumpReady: true,
     jumpBuffered: false,
+    opportunities: [],
     tick: 0,
     remaining: dead.length,
     remainingHp: totalHp,
@@ -568,6 +570,13 @@ function damageActor(run, body, cause, hazard, damageKey) {
     run.remaining--;
     recordHit(run, body, cause, hazard, true);
     run.events.push({ type: 'defeat', actor: body, cause, hazard, label: body.lastDamageLabel, remainingHp: 0 });
+    if (run.remaining === 1 && !run.lastOneEmitted && run.dead.length >= 2) {
+      const survivor = run.dead.find(d => d.alive);
+      if (survivor) {
+        run.lastOneEmitted = true;
+        run.events.push({ type: 'lastOne', actor: survivor });
+      }
+    }
     if (run.remaining === 0 && !run.allDefeatedEmitted && run.dead.length > 0) {
       run.allDefeatedEmitted = true;
       run.events.push({ type: 'allDefeated', x: run.hero.x, y: run.hero.y });
@@ -582,12 +591,14 @@ function damageActor(run, body, cause, hazard, damageKey) {
 function recordPassedTrap(run, body, key, kind, label) {
   if (body.isHero || !body.alive || body.passedKeys.has(key)) return;
   body.passedKeys.add(key);
+  const refId = String(key).split(':')[0];
   body.passedTraps.push({
     tick: run.tick,
     x: body.x,
     pct: Math.min(100, Math.max(0, Math.round((body.x / run.stage.goal) * 100))),
     kind,
     label,
+    refId,
   });
   if (body.passedTraps.length > 5) body.passedTraps.shift();
 }
@@ -749,6 +760,7 @@ function stepSpawnersAndProjectiles(run) {
           bounces: 0,
           pierce: sp.pierce ?? false,
           growOnHit: sp.growOnHit ?? (sp.style === 'snowball'),
+          learn: sp.learn ?? null,
           age: 0,
           ttlTicks: sp.ttlTicks ?? 420,
           angle: 0,
@@ -1041,15 +1053,20 @@ export function advance(run, pressed = false) {
   const zones = stage.zones ?? [];
   const geysers = stage.geysers ?? [];
 
-  // Determine simultaneous jump command with short input buffer (10 ticks ~83ms) & coyote time (6 ticks = 50ms)
-  const COYOTE_TICKS = 6;
-  const BUFFER_TICKS = 10;
+  // Determine simultaneous jump command with clean pre-landing input buffer (8 ticks ~67ms) & coyote time (7 ticks ~58ms)
+  // Prevents double-issuing jumps to dead enemies when Grim queues a landing buffer!
+  const COYOTE_TICKS = 7;
+  const BUFFER_TICKS = 8;
   const heroCoyote = !hero.grounded && !hero.jumpedSinceGround && hero.vy <= 0 && (tick - hero.lastGroundedTick) <= COYOTE_TICKS;
+  const heroGroundNow = groundAt(stage, hero.x, run);
+  const heroNearLanding = !hero.grounded && hero.vy <= 0 && heroGroundNow && (hero.y - heroGroundNow.level) <= 34;
+  let deferForBuffer = false;
   if (pressed) {
     if (hero.grounded || heroCoyote) {
       hero.jumpBufferTicks = 0;
-    } else {
+    } else if (heroNearLanding) {
       hero.jumpBufferTicks = BUFFER_TICKS;
+      deferForBuffer = true;
     }
   } else if (hero.jumpBufferTicks > 0) {
     hero.jumpBufferTicks--;
@@ -1093,7 +1110,8 @@ export function advance(run, pressed = false) {
     }
 
     const bodyCanCoyote = body.isHero && heroCoyote;
-    if ((fireJumpNow && (body.grounded || bodyCanCoyote)) || (pressed && !body.isHero && body.grounded)) {
+    const allowAirDeadJump = pressed && !deferForBuffer && !body.isHero && body.grounded;
+    if ((fireJumpNow && (body.grounded || bodyCanCoyote)) || allowAirDeadJump) {
       body.grounded = false;
       body.jumpedSinceGround = true;
       body.vy = PHYSICS.impulse;
@@ -1387,10 +1405,14 @@ export function advance(run, pressed = false) {
     }
   }
 
-  // Update dynamic tension metrics & jump availability for UI/BGM
+  // Update dynamic tension metrics, jump availability & real-time physical attack opportunities
   let closestGap = 999;
+  const livingDead = [];
   for (const d of run.dead) {
-    if (d.alive) closestGap = Math.min(closestGap, Math.max(0, hero.x - d.x));
+    if (d.alive && !d.recovering) {
+      closestGap = Math.min(closestGap, Math.max(0, hero.x - d.x));
+      livingDead.push(d);
+    }
   }
   run.closestGap = closestGap;
   run.dangerNear =
@@ -1398,6 +1420,81 @@ export function advance(run, pressed = false) {
     trapSamples.some(([raw, , after]) => after && (raw.x ?? raw.pivotX ?? 0) >= hero.x - 20 && (raw.x ?? raw.pivotX ?? 0) <= hero.x + 260);
   run.jumpReady = hero.grounded || (!hero.jumpedSinceGround && hero.vy <= 0 && (tick - hero.lastGroundedTick) <= COYOTE_TICKS);
   run.jumpBuffered = hero.jumpBufferTicks > 0;
+
+  // Compute physically grounded attack opportunities (never hints an impossible hit!)
+  const opportunities = [];
+  if (livingDead.length > 0 && hero.alive) {
+    // 1) Overhead / high-arc projectile that has already passed Grim's front & approaches living dead
+    for (const p of run.projectiles) {
+      if (!p.active || (p.vx ?? 0) >= -20) continue;
+      const isBaitable = (p.y >= 42 && (p.motion === 'horizontal' || p.motion === 'boomerang' || p.motion === 'sine')) ||
+        (p.motion === 'bounce' && p.y >= 38);
+      if (!isBaitable) continue;
+      if (p.x > hero.x + 18) continue; // still in front of Grim
+      let bestDead = null;
+      let bestDist = Infinity;
+      for (const d of livingDead) {
+        const dx = (p.x + p.width / 2) - d.x;
+        if (dx >= -8 && dx <= 240 && dx < bestDist) {
+          bestDist = dx;
+          bestDead = d;
+        }
+      }
+      if (bestDead) {
+        opportunities.push({
+          kind: 'baitProjectile',
+          x: p.x + p.width / 2,
+          y: p.y + p.height / 2,
+          target: bestDead,
+          learn: p.learn ?? null,
+        });
+      }
+    }
+    // 2) Overhead gear / firebar Grim has already cleared while a living dead approaches it
+    for (const [raw, , after] of trapSamples) {
+      if (!after || (raw.kind !== 'gear' && raw.kind !== 'firebar')) continue;
+      const tx = raw.kind === 'firebar' ? raw.pivotX : after.x + after.width / 2;
+      const ty = raw.kind === 'firebar' ? raw.pivotY : (after.y + after.top) / 2;
+      if (tx > hero.x + 12) continue;
+      let bestDead = null;
+      let bestDist = Infinity;
+      for (const d of livingDead) {
+        const dx = tx - d.x;
+        if (dx >= 14 && dx <= 185 && dx < bestDist) {
+          bestDist = dx;
+          bestDead = d;
+        }
+      }
+      if (bestDead) {
+        opportunities.push({
+          kind: 'baitTrap',
+          x: tx,
+          y: ty,
+          target: bestDead,
+          learn: null,
+        });
+      }
+    }
+    // 3) Unpressed hero floor switch ahead of Grim while dead pursue in chain range
+    for (const sw of run.switches ?? []) {
+      if (sw.pressed) continue;
+      const dx = sw.x - hero.x;
+      if (dx >= -24 && dx <= 240) {
+        const target = livingDead.find(d => hero.x - d.x >= 45 && hero.x - d.x <= 320);
+        if (target) {
+          opportunities.push({
+            kind: 'switchReady',
+            x: sw.x + sw.width / 2,
+            y: (sw.level ?? 0) + 12,
+            target,
+            sw,
+            learn: sw.learn ?? null,
+          });
+        }
+      }
+    }
+  }
+  run.opportunities = opportunities;
 
   run.tick++;
   if (run.outcome === 'running' && hero.x >= stage.goal - 1e-8) {
@@ -1409,7 +1506,14 @@ export function advance(run, pressed = false) {
 export function summarizeFailure(run) {
   const survivors = run.dead.filter(d => d.alive);
   const progressPct = Math.min(100, Math.max(0, Math.round((run.hero.x / run.stage.goal) * 100)));
-  const unpressedSwitches = (run.switches ?? []).filter(sw => !sw.pressed && sw.x + sw.width < run.hero.x - 8).length;
+  const skippedSwitches = (run.switches ?? []).filter(sw => !sw.pressed && sw.x + sw.width < run.hero.x - 8);
+  const retryHighlightIds = new Set();
+  for (const sw of skippedSwitches) retryHighlightIds.add(sw.id);
+  for (const s of survivors) {
+    for (const t of s.passedTraps.slice(-2)) {
+      if (t.refId) retryHighlightIds.add(t.refId);
+    }
+  }
   return {
     cause: run.cause,
     impactLabel: run.impact?.label,
@@ -1418,7 +1522,8 @@ export function summarizeFailure(run) {
     remainingHp: run.remainingHp,
     totalHp: run.totalHp,
     hitCount: run.log.hits.length,
-    unpressedSwitches,
+    unpressedSwitches: skippedSwitches.length,
+    retryHighlightIds: [...retryHighlightIds],
     survivors: survivors.map(s => ({
       name: s.name,
       hp: s.hp,

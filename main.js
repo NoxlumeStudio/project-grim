@@ -1,11 +1,11 @@
-import { STAGES } from './stages.js?v=20261205-1';
-import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261205-1';
-import { draw, VIEW } from './render.js?v=20261205-1';
-import { ui } from './strings.js?v=20261205-1';
-import { readProgress, remember, rememberCurrent, readSettings, saveSettings } from './progress.js?v=20261205-1';
-import { Sound } from './sound.js?v=20261205-1';
-import { bindInput } from './input.js?v=20261205-1';
-import { assets } from './assets.js?v=20261205-1';
+import { STAGES } from './stages.js?v=20261206-1';
+import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261206-1';
+import { draw, VIEW } from './render.js?v=20261206-1';
+import { ui } from './strings.js?v=20261206-1';
+import { readProgress, remember, rememberCurrent, readSettings, saveSettings } from './progress.js?v=20261206-1';
+import { Sound } from './sound.js?v=20261206-1';
+import { bindInput } from './input.js?v=20261206-1';
+import { assets } from './assets.js?v=20261206-1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('world');
@@ -33,6 +33,8 @@ let pressUntil = 0;
 let landedUntil = 0;
 let shakePower = 0;
 let shakeUntil = 0;
+let retryHighlightStage = -1;
+let retryHighlightIds = new Set();
 
 document.title = ui.title;
 
@@ -210,6 +212,10 @@ function play() {
 function syncHud() {
   $('remaining').textContent = run.remaining + ' / ' + stage.actors.length;
   $('remaining-hp').textContent = `♥ ${run.remainingHp} / ${run.totalHp}`;
+  const countBox = $('remaining').parentElement;
+  if (countBox) {
+    countBox.dataset.urgency = run.remaining === 0 ? 'clear' : run.remaining === 1 ? 'last' : '';
+  }
   $('progress').value = Math.min(100, Math.max(0, (run.hero.x / stage.goal) * 100));
 }
 
@@ -251,10 +257,18 @@ function finish() {
   const result = ui.totalDefeated(defeatedCount, stage.actors.length);
 
   if (run.outcome === 'failed') {
-    audio.play('death');
+    const c = run.cause;
+    const deathSfx = (c === 'domino' || c === 'press' || c === 'hammer' || c === 'statue' || c === 'rock')
+      ? 'hero_squash'
+      : (c === 'explosion' || c === 'barrelBomb' || c === 'flame' || c === 'lavaWave')
+        ? 'hero_blast'
+        : 'death';
+    audio.play(deathSfx);
     triggerShake(3.8, 0.20);
     retryAt = performance.now() / 1000 + RETRY_DELAY;
     const summary = summarizeFailure(run);
+    retryHighlightStage = index;
+    retryHighlightIds = new Set(summary.retryHighlightIds ?? []);
     panel(
       'failed',
       ui.stage(index) + ' / ' + result,
@@ -265,6 +279,8 @@ function finish() {
     return;
   }
 
+  retryHighlightStage = -1;
+  retryHighlightIds.clear();
   audio.play('clear');
   remember(progress, index, STAGES.length);
   if (index === STAGES.length - 1) {
@@ -331,8 +347,13 @@ function tick() {
         const actor = event.actor;
         effects.push({ type: 'heartBreak', x: actor.x, y: actor.y, color: actor.color, label: event.label, at: now });
         effects.push({ type: 'defeat', x: actor.x, y: actor.y, color: actor.color, at: now });
-        effects.push({ type: 'corpse', x: actor.x, y: actor.y, color: actor.color, actorId: actor.id, at: now });
+        effects.push({ type: 'corpse', x: actor.x, y: actor.y, color: actor.color, actorId: actor.id, cause: event.cause, at: now });
         defeated++;
+        break;
+      }
+      case 'lastOne': {
+        effects.push({ type: 'lastOne', x: run.hero.x, y: run.hero.y, text: ui.lastOne(event.actor.name), at: now });
+        audio.play('last_one');
         break;
       }
       case 'allDefeated': {
@@ -344,6 +365,7 @@ function tick() {
       case 'death': {
         const actor = event.actor;
         effects.push({ type: 'death', x: actor.x, y: actor.y, color: actor.color, at: now });
+        effects.push({ type: 'heroDeath', x: actor.x, y: actor.y, cause: event.cause, at: now });
         break;
       }
       case 'jump': {
@@ -354,6 +376,7 @@ function tick() {
       case 'land': {
         if (event.actor === run.hero) {
           landedUntil = now + 0.24;
+          effects.push({ type: 'landDust', x: run.hero.x, y: run.hero.y, at: now });
           audio.play('land');
         }
         break;
@@ -537,17 +560,22 @@ function frame(ms) {
       now - e.at <
       (e.type === 'allDefeated'
         ? 1.25
-        : e.type === 'chain'
-          ? 0.85
-          : e.type === 'corpse'
-            ? 0.82
-            : e.type === 'curse'
-              ? 0.24
-              : e.type === 'explosion'
-                ? 0.45
-                : 0.60),
+        : e.type === 'lastOne'
+          ? 1.05
+          : e.type === 'chain'
+            ? 0.85
+            : e.type === 'corpse'
+              ? 0.85
+              : e.type === 'heroDeath'
+                ? 0.78
+                : e.type === 'curse' || e.type === 'landDust'
+                  ? 0.28
+                  : e.type === 'explosion'
+                    ? 0.46
+                    : 0.60),
   );
-  draw(ctx, stage, run, scene, now, effects, shake);
+  const activeRetryIds = retryHighlightStage === index ? retryHighlightIds : null;
+  draw(ctx, stage, run, scene, now, effects, shake, activeRetryIds);
   requestAnimationFrame(frame);
 }
 

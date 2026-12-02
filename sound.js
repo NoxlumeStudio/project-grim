@@ -1,4 +1,4 @@
-import { assets } from './assets.js?v=20261205-1';
+import { assets } from './assets.js?v=20261206-1';
 
 // Midi note number -> frequency (Hz)
 function midi(n) {
@@ -328,14 +328,15 @@ export class Sound {
       this.noiseBurst(when, 0.068, 1950, 'bandpass', highTension ? 0.19 : 0.16, this.musicBus);
     }
 
-    // Comical staccato woodblock chase accent on urgent offbeats
-    if (highTension && (step % 8 === 2 || step % 16 === 14)) {
-      this.tone(when, 980, 740, 0.032, 'triangle', 0.095, this.musicBus);
+    // Comical staccato woodblock & urgent low-end pulse when danger is near or final duel begins
+    const finalDuel = st.remaining === 1;
+    if ((highTension || finalDuel) && (step % 8 === 2 || step % 16 === 14)) {
+      this.tone(when, finalDuel ? 1120 : 980, finalDuel ? 820 : 740, 0.034, 'triangle', 0.105, this.musicBus);
     }
 
     // Crisp hi-hat tick for relentless forward momentum
-    if (step % 2 === 0 || highTension) {
-      const hhVol = step % 4 === 2 ? 0.09 : 0.048;
+    if (step % 2 === 0 || highTension || finalDuel) {
+      const hhVol = step % 4 === 2 ? 0.095 : 0.05;
       this.noiseBurst(when, 0.025, 6800, 'highpass', hhVol, this.musicBus);
     }
   }
@@ -485,18 +486,35 @@ export class Sound {
         this.tone(now, 660, 880, 0.09, 'triangle', 0.26, fx);
         this.tone(now + 0.06, 880, 1175, 0.13, 'sine', 0.28, fx);
         break;
+      case 'last_one':
+        // Crisp 2-note dramatic duel cue when only 1 pursuer remains
+        this.tone(now, 587, 659, 0.075, 'triangle', 0.24, fx);
+        this.tone(now + 0.075, 880, 932, 0.14, 'sawtooth', 0.16, fx, 2200);
+        break;
       case 'allDefeated':
         // Triumphant "ALL DEAD CLEARED! ESCAPE!" fanfare
         this.tone(now, 523, 523, 0.08, 'triangle', 0.30, fx);
         this.tone(now + 0.07, 659, 659, 0.08, 'triangle', 0.30, fx);
         this.tone(now + 0.14, 784, 784, 0.09, 'triangle', 0.32, fx);
-        this.tone(now + 0.22, 1046, 1060, 0.24, 'sine', 0.35, fx);
+        this.tone(now + 0.22, 1046, 1060, 0.26, 'sine', 0.36, fx);
         break;
       case 'death':
         // Comical cartoon slide-whistle fall + flat splat!
-        this.tone(now, 680, 145, 0.28, 'triangle', 0.32, fx);
-        this.tone(now + 0.08, 320, 72, 0.26, 'sawtooth', 0.22, fx, 900);
-        this.noiseBurst(now + 0.22, 0.12, 480, 'lowpass', 0.28, fx);
+        this.tone(now, 680, 145, 0.26, 'triangle', 0.32, fx);
+        this.tone(now + 0.07, 320, 72, 0.24, 'sawtooth', 0.22, fx, 900);
+        this.noiseBurst(now + 0.20, 0.12, 480, 'lowpass', 0.28, fx);
+        break;
+      case 'hero_squash':
+        // Slapstick pancake bonk + springy wobble
+        this.tone(now, 240, 58, 0.16, 'sawtooth', 0.34, fx, 680);
+        this.noiseBurst(now, 0.11, 520, 'lowpass', 0.30, fx);
+        this.tone(now + 0.10, 140, 260, 0.12, 'triangle', 0.20, fx);
+        break;
+      case 'hero_blast':
+        // Cartoon boom + whistling launch
+        this.tone(now, 150, 34, 0.26, 'sawtooth', 0.36, fx, 500);
+        this.noiseBurst(now, 0.22, 760, 'lowpass', 0.32, fx);
+        this.tone(now + 0.05, 520, 980, 0.18, 'sine', 0.18, fx);
         break;
       case 'clear':
         this.tone(now, 523, 523, 0.09, 'triangle', 0.28, fx);

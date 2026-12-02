@@ -1,7 +1,7 @@
 export const ui = {
-  version: 'Ver.5.2',
+  version: 'Ver.6.0',
   title: 'PROJECT GRIM',
-  genre: 'ワンボタン・パズルアクション / Ver.5.2',
+  genre: 'ワンボタン・パズルアクション / Ver.6.0',
   hook: '跳べば、死者も跳ぶ。走れば、罠が後ろを襲う。\n迫る危険を逆手に取り、怒り狂う死者を全員撃退して逃げ切れ！',
   start: 'ゲームを始める',
   resume: '続きから始める',
@@ -19,6 +19,7 @@ export const ui = {
   airborne: '空中（着地待ち）',
   buffered: '着地ジャンプ予約',
   landed: '着地・跳躍OK',
+  lastOne: name => `あと1体！ ${name} を仕留めろ！`,
   allDefeated: '死者全滅！出口へ走れ！',
   chainLabel: type => ({
     'switch->domino': 'スイッチ連鎖！',
