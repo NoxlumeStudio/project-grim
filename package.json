@@ -7,7 +7,7 @@
     "dev": "node server.js",
     "start": "node server.js",
     "build": "node --check server.js",
-    "lint": "node --check server.js && node --check main.js && node --check assets.js && node --check engine.js && node --check input.js && node --check progress.js && node --check render.js && node --check sound.js && node --check stages.js && node --check strings.js"
+    "lint": "node --check server.js && node --check main.js && node --check assets.js && node --check engine.js && node --check input.js && node --check progress.js && node --check render.js && node --check sound.js && node --check stages.js && node --check strings.js && node --check vfx.js"
   },
   "dependencies": {
     "express": "^5.3.0"

@@ -34,14 +34,14 @@ const JUMP_TOP = 122;
 
 const chapters = [
   // =========================================================================
-  // STAGE 1: ファラオの地下墓室 [Ver.6.2] (死者3体, HP 2・1・1 = 計4)
-  // 安全な前方区間での高空矢狙撃（広い猶予）→床スイッチ→ヒントなし応用→大岩3連ドミノ崩壊→ゆとりある終盤決戦＆脱出！
+  // STAGE 1: ファラオの地下墓室 [Ver.6.3] (死者3体, HP 2・1・1 = 計4)
+  // 安全な前方区間での高空矢狙撃→床スイッチ→大岩3連ドミノ崩壊→見やすい早跳び落とし穴＆ゆとりある脱出！
   // =========================================================================
   {
     name: 'ファラオの地下墓室',
     loot: '呪われた黄金のスカラベ',
     speed: 298,
-    seconds: 22.4,
+    seconds: 22.8,
     color: ['#151626', '#234341', '#e4bc64', '#3a6960'],
     theme: 'tomb',
     lane: 458,
@@ -72,16 +72,16 @@ const chapters = [
       [16.80, 'shot', { style: 'arrow', y: 62, height: 18, width: 40, vx: -150, lead: 1.02, pierce: false }],
       // 8) 終盤の崩れる石床（ファラオの足元ギリギリで崩落！早跳び穴へ繋ぐ緊張感！）
       [18.30, 'collapse', { width: 72, delay: 0.85, style: 'stone' }],
-      // 9) 早跳び落とし穴（通常回避はファラオも渡る。早跳びでファラオを叩き落として決着！）
-      [19.65, 'pit', { width: 46, kind: 'pit', cue: -0.38, survivalCue: -0.02 }],
-      // 10) 劇的脱出の低空矢（着地後に十分な立て直し間隔1.80秒を確保！）
-      [21.45, 'shot', { style: 'arrow', y: 12, height: 11, width: 32, vx: -350, lead: 1.02, pierce: false, cue: -0.16, survivalCue: -0.16 }],
+      // 9) 早跳び落とし穴（通常回避はファラオも渡る。早跳びでファラオを叩き落として決着！幅42pxで入門適正化）
+      [19.55, 'pit', { width: 42, kind: 'pit', cue: -0.38, survivalCue: -0.02 }],
+      // 10) 劇的脱出の低空矢（穴から2.10sの余裕＋緩やかな飛来速度＆長め予兆で入門ステージらしい快感脱出！）
+      [21.65, 'shot', { style: 'arrow', y: 12, height: 11, width: 30, vx: -290, lead: 1.15, telegraphTicks: 58, pierce: false, cue: -0.16, survivalCue: -0.16 }],
     ],
   },
 
   // =========================================================================
-  // STAGE 2: 呪われた密林神殿 [Ver.6.2] (死者4体, HP 1・1・1・2 = 計5)
-  // 流砂・石柱スイッチ・長め予兆の巨大蛇＋明確な攻撃判断区間で、撃破原因の爽快感と理不尽ゼロを両立！
+  // STAGE 2: 呪われた密林神殿 [Ver.6.3] (死者4体, HP 1・1・1・2 = 計5)
+  // 巨大蛇の回避猶予を適正拡張し、流砂・石柱スイッチ・高空毒矢の爽快な撃破体験と快適な操作性を両立！
   // =========================================================================
   {
     name: '呪われた密林神殿',
@@ -108,16 +108,16 @@ const chapters = [
       [6.05, 'switch', { width: 92, heroOnly: true, targets: [{ kind: 'domino', id: 's2_domA_0' }] }],
       // 3) 落石
       [7.75, 'drop', { style: 'rock', targetGap: 165, hitSec: 7.75, width: 28, height: 28, gravity: 780, fireOffsets: [0], offsetStepX: -72, useTriggerX: true, cueAtX: -120, survivalCue: null }],
-      // 4) 巨大蛇①（長め予兆0.48s＋踏み切りガイドで視認性抜群！）
-      [9.65, 'snake', { width: 30, openH: 38, activeOffset: 0.04, duration: 0.34, period: 260, warnTicks: 58, cueAtX: -122, survAtX: -70 }],
+      // 4) 巨大蛇①（長め予兆0.52s＋広めの安全跳躍猶予で理不尽被弾ゼロ！）
+      [9.65, 'snake', { width: 26, openH: 34, activeOffset: 0.02, duration: 0.28, period: 260, warnTicks: 62, cueAtX: -122, survAtX: -70 }],
       // 5) 流砂ゾーン② ＋ 崩れる吊り橋 ＋ 低空毒矢
       [11.65, 'quicksand', { width: 105, speedDelta: -85 }],
       [12.60, 'collapse', { width: 72, delay: 0.68, style: 'bridge' }],
       [13.45, 'shot', { style: 'poisonArrow', y: 12, height: 11, width: 34, vx: -355, lead: 1.02, pierce: false, useTriggerX: true, cueAtX: -52, survAtX: -52 }],
       // 6) 【攻撃判断区間②】安全な高空貫通毒矢（残る槍兵や守護者を確実に削る！）
       [15.30, 'shot', { style: 'poisonArrow', y: 62, height: 18, width: 38, vx: -160, lead: 1.04, pierce: true, useTriggerX: true, cueAtX: 110, survivalCue: null }],
-      // 7) 巨大蛇②（長め予兆0.48s！回避後は2秒の安全な攻撃判断区間へ！）
-      [17.20, 'snake', { width: 30, openH: 38, activeOffset: 0.14, duration: 0.34, period: 260, warnTicks: 58, cueAtX: -122, survAtX: -70 }],
+      // 7) 巨大蛇②（長め予兆0.52s＋広めの安全跳躍猶予！回避後は2秒の安全な攻撃判断区間へ！）
+      [17.20, 'snake', { width: 26, openH: 34, activeOffset: 0.12, duration: 0.28, period: 260, warnTicks: 62, cueAtX: -122, survAtX: -70 }],
       // 8) 【終盤決着】高空貫通毒矢（広猶予で守護者へトドメ！）＋ 中衛への第2トーテムスイッチ！
       [19.30, 'shot', { style: 'poisonArrow', y: 62, height: 18, width: 38, vx: -150, lead: 1.04, pierce: true, useTriggerX: true, cueAtX: 135, survivalCue: null }],
       [20.20, 'dominoChain', { id: 's2_domB', count: 1, gapFromHere: 174, spacing: 56, dir: -1, height: 52, width: 16, fallTicks: 24, chainDelayTicks: 14 }],
@@ -128,8 +128,8 @@ const chapters = [
   },
 
   // =========================================================================
-  // STAGE 3: 中世の地下納骨堂 [Ver.6.2] (死者2体, HP 3・3 = 計6)
-  // 地面槍の理不尽摩擦を解消し、95%地点を「高空貫通戦斧の確殺フィニッシュ」へ昇華！残HP1の重装甲騎士を確実に仕留められる！
+  // STAGE 3: 中世の地下納骨堂 [Ver.6.3] (死者2体, HP 3・3 = 計6)
+  // 逆走コンベア→地面槍のリトライ摩擦をさらに緩和しつつ、高評価の終盤ハンマー床破壊＆高空貫通戦斧フィニッシュを完全保護！
   // =========================================================================
   {
     name: '中世の地下納骨堂',
@@ -158,9 +158,9 @@ const chapters = [
       [10.25, 'shot', { style: 'axe', y: 14, height: 18, width: 28, vx: -355, lead: 1.02, pierce: false, useTriggerX: true, cueAtX: -50, survAtX: -50 }],
       // 5) 跳ねる鉄球（予測軌道付き・空中迎撃で1体削る！）
       [12.25, 'bounce', { style: 'ironBall', vx: -310, vy0: 420, y: 0, gravity: 840, restitution: 0.90, maxBounces: 5, radius: 14, lead: 1.36, pierce: false, useTriggerX: true, cueAtX: 65, survivalCue: null }],
-      // 6) ベルトコンベア(逆走) ＋ 地面の槍（逆走コンベアとの間合いと予兆を拡張し、早跳び串刺しを快適に！）
-      [14.05, 'conveyor', { width: 96, speedDelta: -72 }],
-      [15.40, 'pulse', { width: 32, activeOffset: -0.06, duration: 0.32, period: 220, warnTicks: 54, cueAtX: -102, survAtX: -42 }],
+      // 6) ベルトコンベア(逆走) ＋ 地面の槍（逆走後の加速回復距離と槍の安全跳躍猶予を拡張し、快適な操作感を実現！）
+      [13.85, 'conveyor', { width: 90, speedDelta: -58 }],
+      [15.40, 'pulse', { width: 26, activeOffset: -0.04, duration: 0.26, period: 220, warnTicks: 60, cueAtX: -102, survAtX: -42 }],
       // 7) 【終盤決戦①】振り子ハンマー → 床破壊連鎖！（地上維持で走り抜ければ先頭騎士が崩落！）
       [17.40, 'collapse', { id: 's3_hamFloor', width: 92, delay: 0.25, style: 'stone', hammerOnly: true }],
       [17.54, 'pendulum', { style: 'hammer', length: 110, pivotY: 164, maxAngle: 1.04, period: 260, hitOffset: 0.30, breakTarget: 's3_hamFloor', breakDelayTicks: 10, breakY: 62 }],
@@ -369,14 +369,14 @@ const chapters = [
   },
 
   // =========================================================================
-  // FINAL STAGE: 死者たちの大逆襲 [Ver.5.1] (死者8体, HP 2・1・1・2・2・1・3・3 = 計15)
-  // 63%決着を解消！全ステージ名物ギミックを28.0秒の怒涛の連続展開で繋ぎ、85%+で王を撃破！
+  // FINAL STAGE: 死者たちの大逆襲 [Ver.6.3] (死者8体, HP 2・1・1・2・2・1・3・3 = 計15)
+  // 高評価の序盤〜中盤(Beats 1-8)を完全維持し、終盤の「跳ねる骸骨の頭」決戦を近接ファラオ(gap 56)＆冥界の王(gap 390)両対応の確実な決着＆2段構え挽回設計へ昇華！
   // =========================================================================
   {
     name: '死者たちの大逆襲',
     loot: 'グリムの財宝',
     speed: 346,
-    seconds: 27.4,
+    seconds: 28.6,
     color: ['#201626', '#49334a', '#f3cc72', '#76566d'],
     theme: 'vault',
     lane: 494,
@@ -415,11 +415,14 @@ const chapters = [
       [19.35, 'geyser', { width: 40, activeOffset: 0.02, duration: 0.14, period: 260, maxH: 130, impulse: 445 }],
       [20.55, 'collapse', { width: 88, delay: 0.34, style: 'stone' }],
       [21.18, 'shot', { style: 'spear', y: 15, height: 12, width: 48, vx: -385, lead: 1.02, pierce: true, useTriggerX: true, cueAtX: -54, survAtX: -54 }],
-      // 9) 【最終決戦】巨大な手 ＋ 跳ねる骸骨の頭（冥界の王の最終HPを撃ち抜く！）
-      [23.15, 'hand', { width: 36, openH: 42, activeOffset: 0.04, duration: 0.36, period: 260, cueAtX: -128, survAtX: -72 }],
-      [24.75, 'bounce', { style: 'skull', vx: -325, vy0: 420, y: 0, gravity: 840, restitution: 0.90, maxBounces: 5, radius: 14, lead: 1.36, pierce: true, useTriggerX: true, cueAtX: 145, survivalCue: null }],
-      // 10) 【劇的脱出】ゴール直前の早跳び落とし穴
-      [26.45, 'pit', { width: 58, kind: 'deck', cueAtX: -110, survAtX: -28 }],
+      // 9) 【最終決戦①】巨大な手（長め予兆0.50sで跳ねる骸骨の頭への切り替えを明瞭化！）
+      [23.15, 'hand', { width: 32, openH: 40, activeOffset: 0.04, duration: 0.34, period: 260, warnTicks: 60, cueAtX: -128, survAtX: -72 }],
+      // 10) 【最終決戦②】大弧を描く跳ねる骸骨の頭①（頭上安全通過→下降弧で至近のファラオも後方の王も狙い撃てる広猶予！）
+      [24.75, 'bounce', { style: 'skull', vx: -180, vy0: 560, y: 0, gravity: 960, restitution: 0.92, maxBounces: 5, radius: 15, lead: 1.80, pierce: true, useTriggerX: true, cueAtX: 135, survivalCue: null }],
+      // 11) 【最終決戦③・挽回フィニッシュ】第2の跳ねる骸骨の頭②（1発目を逃しても粘るファラオ・冥界の王を確実に仕留められる！）
+      [26.20, 'bounce', { style: 'skull', vx: -165, vy0: 560, y: 0, gravity: 960, restitution: 0.92, maxBounces: 5, radius: 15, lead: 1.80, pierce: true, useTriggerX: true }],
+      // 12) 【劇的脱出】ゴール直前の早跳び落とし穴（2発目決着後もゆとりある脱出リズム！）
+      [27.60, 'pit', { width: 54, kind: 'deck', cueAtX: -110, survAtX: -28 }],
     ],
   },
 ];

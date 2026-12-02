@@ -1,16 +1,18 @@
-import { STAGES } from './stages.js?v=20261208-1';
-import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261208-1';
-import { draw, VIEW } from './render.js?v=20261208-1';
-import { ui } from './strings.js?v=20261208-1';
-import { readProgress, remember, rememberCurrent, readSettings, saveSettings } from './progress.js?v=20261208-1';
-import { Sound } from './sound.js?v=20261208-1';
-import { bindInput } from './input.js?v=20261208-1';
-import { assets } from './assets.js?v=20261208-1';
+import { STAGES } from './stages.js?v=20261210-1';
+import { advance, start, STEP, summarizeFailure } from './engine.js?v=20261210-1';
+import { draw, VIEW } from './render.js?v=20261210-1';
+import { ui } from './strings.js?v=20261210-1';
+import { readProgress, remember, rememberCurrent, readSettings, saveSettings } from './progress.js?v=20261210-1';
+import { Sound } from './sound.js?v=20261210-1';
+import { bindInput } from './input.js?v=20261210-1';
+import { assets } from './assets.js?v=20261210-1';
+import { VfxSystem, classifyCause } from './vfx.js?v=20261210-1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('world');
 const ctx = canvas.getContext('2d');
 const audio = new Sound();
+const vfx = new VfxSystem();
 const progress = readProgress(STAGES.length);
 const settings = readSettings();
 audio.applySettings(settings);
@@ -19,6 +21,7 @@ let index = progress.current;
 let stage = STAGES[index];
 let scene = 'title';
 let run;
+let paused = false;
 let queued = false;
 let accumulation = 0;
 let last = 0;
@@ -28,14 +31,19 @@ let combo = 0;
 let comboType = 'hit';
 let comboCauseLabel = '';
 let comboUntil = 0;
+let lastDefeatAt = -10;
 const RETRY_DELAY = 0.32;
 let retryAt = 0;
 let pressUntil = 0;
 let slowMoUntil = 0;
 let shakePower = 0;
 let shakeUntil = 0;
+let camOffset = 0;
 let retryHighlightStage = -1;
 let retryHints = [];
+const introducedStages = new Set();
+let prevRem = -1;
+let prevHp = -1;
 
 document.title = ui.title;
 
@@ -47,7 +55,39 @@ function triggerShake(power, duration = 0.14) {
   }
 }
 
+function pulseHud(el) {
+  if (!el) return;
+  el.classList.remove('hud-pop');
+  void el.offsetWidth;
+  el.classList.add('hud-pop');
+}
+
+function setPaused(nextPaused) {
+  if (scene !== 'play' && scene !== 'paused') return;
+  paused = Boolean(nextPaused);
+  const pauseBtn = $('toggle-pause');
+  if (pauseBtn) {
+    pauseBtn.textContent = paused ? '▶' : '⏸';
+    pauseBtn.dataset.paused = String(paused);
+  }
+  audio.setPaused(paused);
+  if (paused) {
+    queued = false;
+    accumulation = 0;
+    panel('paused', ui.stage(index), ui.pauseTitle, ui.pauseStory, ui.resumePlay);
+    $('hud').hidden = false;
+    $('toggle-pause').hidden = false;
+  } else {
+    scene = 'play';
+    $('panel').hidden = true;
+    $('hud').hidden = false;
+    $('jump-controls').hidden = false;
+    last = performance.now() / 1000;
+  }
+}
+
 function bindSettingsControls() {
+  const pauseBtn = $('toggle-pause');
   const muteBtn = $('toggle-mute');
   const bgmInput = $('vol-bgm');
   const sfxInput = $('vol-sfx');
@@ -66,6 +106,26 @@ function bindSettingsControls() {
     }
   };
   syncUi();
+
+  pauseBtn?.addEventListener('click', e => {
+    e.stopPropagation();
+    audio.unlock();
+    audio.play('ui_click');
+    setPaused(!paused);
+    pauseBtn.blur();
+  });
+
+  window.addEventListener('keydown', e => {
+    if (e.repeat) return;
+    if (e.code === 'KeyP' || e.code === 'Escape') {
+      if (scene === 'play' || scene === 'paused') {
+        e.preventDefault();
+        audio.unlock();
+        audio.play('ui_click');
+        setPaused(!paused);
+      }
+    }
+  });
 
   muteBtn?.addEventListener('click', e => {
     e.stopPropagation();
@@ -129,6 +189,8 @@ function renderStageSelect() {
     btn.title = STAGES[i].name;
     btn.addEventListener('click', e => {
       e.stopPropagation();
+      audio.unlock();
+      audio.play('ui_click');
       index = i;
       stage = STAGES[index];
       rememberCurrent(progress, index, STAGES.length);
@@ -139,11 +201,27 @@ function renderStageSelect() {
   }
 }
 
+function syncTitleLogo(mode) {
+  const logoEl = $('title-logo');
+  const headingEl = $('heading');
+  const logoAsset = mode === 'title' ? assets.ui?.logo : null;
+  if (logoEl && logoAsset?.src) {
+    logoEl.src = new URL(logoAsset.src, import.meta.url).href;
+    logoEl.alt = logoAsset.alt || ui.title;
+    logoEl.hidden = false;
+    if (headingEl) headingEl.hidden = true;
+  } else {
+    if (logoEl) logoEl.hidden = true;
+    if (headingEl) headingEl.hidden = false;
+  }
+}
+
 function panel(mode, eyebrow, heading, story, action) {
   scene = mode;
   $('panel').hidden = false;
   $('panel').dataset.mode = mode;
   $('eyebrow').textContent = eyebrow;
+  $('eyebrow').hidden = !eyebrow;
   $('heading').textContent = heading;
   $('story').textContent = story;
   $('action').textContent = action;
@@ -151,6 +229,8 @@ function panel(mode, eyebrow, heading, story, action) {
   $('hud').hidden = true;
   $('jump-controls').hidden = true;
   $('feedback').textContent = '';
+  if ($('toggle-pause')) $('toggle-pause').hidden = mode !== 'paused';
+  syncTitleLogo(mode);
   renderStageSelect();
   const art = assets.panels[mode];
   $('panel').style.backgroundImage = art?.src
@@ -160,38 +240,51 @@ function panel(mode, eyebrow, heading, story, action) {
 
 function title() {
   run = undefined;
+  paused = false;
+  audio.setPaused(false);
   effects = [];
+  vfx.clear();
   queued = false;
   shakePower = 0;
+  camOffset = 0;
   $('header-status').textContent = ui.genre;
   const complete = progress.cleared.length === STAGES.length;
   const resumeLine = index > 0 ? '\n' + ui.resumeAt(index, STAGES[index].name) : '';
   const summary = progress.cleared.length ? '\n' + ui.progress(progress.cleared.length, STAGES.length) : '';
   const buttonText = index > 0 ? ui.resume : complete ? ui.replay : ui.start;
   panel('title', '', ui.title, ui.hook + resumeLine + summary, buttonText);
-  $('eyebrow').hidden = true;
 }
 
 function intro() {
-  $('eyebrow').hidden = false;
+  paused = false;
+  audio.setPaused(false);
   stage = STAGES[index];
   rememberCurrent(progress, index, STAGES.length);
   run = start(stage);
+  vfx.clear();
+  camOffset = 0;
   $('header-status').textContent = ui.loot(stage.loot);
   const copy = index === 0 ? stage.intro + '\n' + ui.tip : stage.intro;
   panel('intro', ui.stage(index) + ' / ' + ui.tally(stage.actors.length, stage.totalHp), stage.name, copy, ui.run);
 }
 
 function play() {
+  paused = false;
+  audio.setPaused(false);
   stage = STAGES[index];
   run = start(stage);
   queued = false;
   effects = [];
+  vfx.clear();
   combo = 0;
   comboCauseLabel = '';
   comboUntil = 0;
+  lastDefeatAt = -10;
   shakePower = 0;
   shakeUntil = 0;
+  camOffset = 0;
+  prevRem = run.remaining;
+  prevHp = run.remainingHp;
   retryAt = pressUntil = slowMoUntil = 0;
   $('jump').removeAttribute('data-press');
   $('jump').dataset.state = 'ready';
@@ -199,22 +292,49 @@ function play() {
   $('feedback').textContent = '';
   accumulation = 0;
   last = performance.now() / 1000;
+  now = last;
   scene = 'play';
   $('panel').hidden = true;
   $('hud').hidden = false;
   $('jump-controls').hidden = false;
+  if ($('toggle-pause')) {
+    $('toggle-pause').hidden = false;
+    $('toggle-pause').textContent = '⏸';
+    $('toggle-pause').dataset.paused = 'false';
+  }
   $('stage-index').textContent = ui.stage(index);
   $('stage-name').textContent = stage.name;
   $('header-status').textContent = ui.loot(stage.loot);
+
+  // Brief non-blocking stage opening banner on first run of each stage (skipped on instant retry!)
+  if (!introducedStages.has(index)) {
+    introducedStages.add(index);
+    effects.push({
+      type: 'stageBanner',
+      x: run.hero.x,
+      y: 0,
+      title: `${ui.stage(index)} · ${stage.name}`,
+      sub: index === 0 || index === 7 ? ui.grimCatchphrase : ui.loot(stage.loot),
+      at: now,
+    });
+  }
+
+  audio.play('stage_start');
   audio.setMusicState({ progressPct: 0, dangerNear: false, remaining: run.remaining, closestGap: run.closestGap });
   audio.music(stage.bgm ?? stage.theme);
   syncHud();
 }
 
 function syncHud() {
-  $('remaining').textContent = run.remaining + ' / ' + stage.actors.length;
-  $('remaining-hp').textContent = `♥ ${run.remainingHp} / ${run.totalHp}`;
-  const countBox = $('remaining').parentElement;
+  const remEl = $('remaining');
+  const hpEl = $('remaining-hp');
+  remEl.textContent = run.remaining + ' / ' + stage.actors.length;
+  hpEl.textContent = `♥ ${run.remainingHp} / ${run.totalHp}`;
+  if (prevRem >= 0 && run.remaining < prevRem) pulseHud(remEl);
+  if (prevHp >= 0 && run.remainingHp < prevHp) pulseHud(hpEl);
+  prevRem = run.remaining;
+  prevHp = run.remainingHp;
+  const countBox = remEl.parentElement;
   if (countBox) {
     countBox.dataset.urgency = run.remaining === 0 ? 'clear' : run.remaining === 1 ? 'last' : '';
   }
@@ -225,10 +345,15 @@ function press() {
   audio.unlock();
   switch (scene) {
     case 'title':
+      audio.play('ui_click');
       intro();
       break;
     case 'intro':
       play();
+      break;
+    case 'paused':
+      audio.play('ui_click');
+      setPaused(false);
       break;
     case 'failed':
       if (performance.now() / 1000 >= retryAt) play();
@@ -237,12 +362,14 @@ function press() {
       queued = true;
       break;
     case 'cleared':
+      audio.play('ui_click');
       index++;
       stage = STAGES[index];
       rememberCurrent(progress, index, STAGES.length);
       intro();
       break;
     case 'ending':
+      audio.play('ui_click');
       index = 0;
       stage = STAGES[index];
       rememberCurrent(progress, 0, STAGES.length);
@@ -253,18 +380,22 @@ function press() {
 
 function finish() {
   audio.music(null);
+  paused = false;
+  audio.setPaused(false);
   queued = false;
   inputController?.reset();
   const defeatedCount = stage.actors.length - run.remaining;
   const result = ui.totalDefeated(defeatedCount, stage.actors.length);
 
   if (run.outcome === 'failed') {
-    const c = run.cause;
-    const deathSfx = (c === 'domino' || c === 'press' || c === 'hammer' || c === 'statue' || c === 'rock')
+    const kind = classifyCause(run.cause);
+    const deathSfx = kind === 'squash'
       ? 'hero_squash'
-      : (c === 'explosion' || c === 'barrelBomb' || c === 'flame' || c === 'lavaWave')
+      : kind === 'blast' || kind === 'fire'
         ? 'hero_blast'
-        : 'death';
+        : kind === 'pit'
+          ? 'hero_pit'
+          : 'death';
     audio.play(deathSfx);
     triggerShake(3.8, 0.20);
     retryAt = performance.now() / 1000 + RETRY_DELAY;
@@ -283,11 +414,12 @@ function finish() {
 
   retryHighlightStage = -1;
   retryHints = [];
-  audio.play('clear');
   remember(progress, index, STAGES.length);
   if (index === STAGES.length - 1) {
+    audio.play('ending_fanfare');
     panel('ending', '全８ステージクリア', ui.ending, ui.epilogue, ui.back);
   } else {
+    audio.play('clear');
     panel('cleared', ui.stage(index) + ' / ' + result, ui.clear, ui.loot(stage.loot), ui.next);
   }
 }
@@ -315,6 +447,16 @@ function trapWarnSoundFor(kind) {
   }
 }
 
+function defeatCauseSfx(cause) {
+  const kind = classifyCause(cause);
+  if (kind === 'squash' || kind === 'roll') return 'defeat_squash';
+  if (kind === 'pit') return 'defeat_pit';
+  if (kind === 'spin') return 'defeat_spin';
+  if (kind === 'ice') return 'defeat_ice';
+  if (kind === 'fire') return 'defeat_fire';
+  return 'defeat';
+}
+
 function tick() {
   const pressed = queued;
   advance(run, pressed);
@@ -337,12 +479,16 @@ function tick() {
   let defeated = 0;
   let damaged = 0;
   let defeatLabel = '';
+  let lastDefeatCause = '';
+  let heroJumped = false;
+  let furthestDeadJumpX = null;
 
   for (const event of run.events) {
     switch (event.type) {
       case 'damage': {
         const actor = event.actor;
         effects.push({ type: 'heartBreak', x: actor.x, y: actor.y, color: actor.color, label: event.label, at: now });
+        vfx.emitDamage(actor, event.cause);
         damaged++;
         break;
       }
@@ -351,7 +497,9 @@ function tick() {
         effects.push({ type: 'heartBreak', x: actor.x, y: actor.y, color: actor.color, label: event.label, fatal: true, at: now });
         effects.push({ type: 'defeat', x: actor.x, y: actor.y, color: actor.color, at: now });
         effects.push({ type: 'corpse', x: actor.x, y: actor.y, color: actor.color, actorId: actor.id, cause: event.cause, at: now });
+        vfx.emitDefeat(actor, event.cause);
         if (event.label) defeatLabel = event.label;
+        if (event.cause) lastDefeatCause = event.cause;
         defeated++;
         break;
       }
@@ -371,8 +519,15 @@ function tick() {
           killY: fk?.y ?? run.hero.y,
           text: ui.allDefeated,
           subText,
+          frontUrgent: Boolean(run.frontDangerUrgent),
           at: now,
         });
+        if (fk?.label) {
+          combo = Math.max(1, combo);
+          comboType = 'defeat';
+          comboCauseLabel = fk.label;
+          comboUntil = Math.max(comboUntil, now + 1.35);
+        }
         audio.play('allDefeated');
         triggerShake(3.0, 0.18);
         // Safe micro slow-mo: NEVER slow down when front obstacle requires immediate dodge!
@@ -383,14 +538,22 @@ function tick() {
         const actor = event.actor;
         effects.push({ type: 'death', x: actor.x, y: actor.y, color: actor.color, at: now });
         effects.push({ type: 'heroDeath', x: actor.x, y: actor.y, cause: event.cause, at: now });
+        vfx.emitDefeat(actor, event.cause);
         break;
       }
       case 'jump': {
         effects.push({ type: 'curse', x: event.actor.x, y: event.actor.y, color: '#d0a1ff', at: now });
-        if (event.actor === run.hero) audio.play('jump');
+        vfx.emitJump(event.actor, stage.theme, false, false);
+        if (event.actor === run.hero) {
+          heroJumped = true;
+          audio.play('jump');
+        } else if (furthestDeadJumpX === null || event.actor.x < furthestDeadJumpX) {
+          furthestDeadJumpX = event.actor.x;
+        }
         break;
       }
       case 'land': {
+        vfx.emitLand(event.actor, stage.theme);
         if (event.actor === run.hero) {
           effects.push({ type: 'landDust', x: run.hero.x, y: run.hero.y, at: now });
           audio.play('land');
@@ -399,21 +562,25 @@ function tick() {
       }
       case 'spring': {
         effects.push({ type: 'curse', x: event.actor.x, y: event.actor.y, color: '#a87dff', at: now });
+        vfx.emitJump(event.actor, stage.theme, true, false);
         if (event.actor === run.hero) audio.play('spring');
         break;
       }
       case 'geyser': {
         effects.push({ type: 'curse', x: event.actor.x, y: event.actor.y, color: '#9ee8ff', at: now });
+        vfx.emitJump(event.actor, stage.theme, false, true);
         audio.play('geyser');
         break;
       }
       case 'switch': {
         effects.push({ type: 'curse', x: event.sw.x + event.sw.width / 2, y: event.sw.level ?? 0, color: '#ffe57a', at: now });
+        vfx.emitSwitch(event.sw);
         audio.play('switch');
         break;
       }
       case 'domino': {
         effects.push({ type: 'defeat', x: event.domino.x, y: event.domino.level + 24, color: '#d6be9c', at: now });
+        vfx.emitDomino(event.domino);
         audio.play('domino');
         triggerShake(2.2, 0.11);
         break;
@@ -427,6 +594,7 @@ function tick() {
           radius: b.blastRadius ?? 78,
           at: now,
         });
+        vfx.emitExplosion(b.x + b.width / 2, b.y + b.height / 2, b.blastRadius ?? 78, event.source === 'chainBarrel');
         audio.play(event.source === 'chainBarrel' ? 'chain_explosion' : 'explosion');
         triggerShake(event.source === 'chainBarrel' ? 4.2 : 3.2, 0.18);
         break;
@@ -470,6 +638,7 @@ function tick() {
         audio.play('crack');
         break;
       case 'collapse':
+        if (event.col) vfx.emitCollapse(event.col);
         audio.play('collapse');
         triggerShake(2.0, 0.12);
         break;
@@ -488,14 +657,26 @@ function tick() {
     }
   }
 
+  // Brief visual curse ripple linking Grim & simultaneously jumping dead!
+  if (heroJumped && furthestDeadJumpX !== null) {
+    effects.push({
+      type: 'syncWave',
+      fromX: run.hero.x,
+      toX: furthestDeadJumpX,
+      y: run.hero.y,
+      at: now,
+    });
+  }
+
   if (defeated) {
     // Only merge into "同時撃退" when kills occur within a true simultaneous / same-chain burst (<= 0.42s)
-    const merging = now < comboUntil && comboType === 'defeat';
+    const merging = now - lastDefeatAt <= 0.42 && comboType === 'defeat';
     combo = (merging ? combo : 0) + defeated;
     comboType = 'defeat';
     if (defeatLabel) comboCauseLabel = defeatLabel;
-    comboUntil = now + 0.52;
-    audio.play(combo >= 2 ? 'multi_defeat' : 'defeat', combo - 1);
+    lastDefeatAt = now;
+    comboUntil = Math.max(comboUntil, now + 1.05);
+    audio.play(combo >= 2 ? 'multi_defeat' : defeatCauseSfx(lastDefeatCause), combo - 1);
     triggerShake(combo >= 2 ? 3.2 : 2.1, 0.13);
     if (combo >= 2 && !run.frontDangerUrgent && now >= slowMoUntil) slowMoUntil = now + 0.09;
   } else if (damaged) {
@@ -518,7 +699,7 @@ function tick() {
     audio.play('pulse');
   }
 
-  // Update dynamic BGM intensity & dead pursuit ambience
+  // Update dynamic BGM intensity & dead pursuit / stage ambience
   const progressPct = Math.min(100, Math.max(0, (run.hero.x / stage.goal) * 100));
   audio.setMusicState({
     progressPct,
@@ -540,7 +721,7 @@ function frame(ms) {
   const delta = last ? Math.max(0, now - last) : 0;
   last = now;
 
-  if (scene === 'play' && !document.hidden) {
+  if (scene === 'play' && !paused && !document.hidden) {
     // Immediately cancel any micro slow-mo if a front hazard demands crisp dodge timing
     if (run?.frontDangerUrgent && now < slowMoUntil) slowMoUntil = 0;
     const timeScale = now < slowMoUntil ? 0.40 : 1;
@@ -558,9 +739,22 @@ function frame(ms) {
       $('feedback').textContent = '';
     }
     $('jump').dataset.state = run.jumpBuffered ? 'buffered' : run.jumpReady ? 'ready' : 'air';
+
+    // Subtle clamped velocity lookahead camera (strictly within [-9, +9] px so rear dead & front hazards stay visible)
+    const zone = run.hero.zoneEffect;
+    const targetCam =
+      zone === 'iceSlip' || (zone === 'conveyor' && run.hero.zoneDir > 0) ? 9
+      : zone === 'quicksand' || (zone === 'conveyor' && run.hero.zoneDir < 0) || zone === 'wind' ? -8
+      : run.remaining === 0 ? 7
+      : 0;
+    camOffset += (targetCam - camOffset) * Math.min(1, delta * 5.5);
   }
 
-  if (scene === 'play' && now >= pressUntil) {
+  if (!paused && !document.hidden) {
+    vfx.step(delta, stage, run, scene, VIEW.width, VIEW.height);
+  }
+
+  if (scene === 'play' && !paused && now >= pressUntil) {
     $('jump').removeAttribute('data-press');
     $('jump-status').textContent = run?.jumpBuffered ? ui.buffered : '';
   }
@@ -571,7 +765,7 @@ function frame(ms) {
   }
 
   let shake = null;
-  if (settings.shake && now < shakeUntil && shakePower > 0) {
+  if (!paused && settings.shake && now < shakeUntil && shakePower > 0) {
     const decay = Math.max(0, (shakeUntil - now) / 0.18);
     const amp = shakePower * Math.min(1, decay);
     shake = {
@@ -580,27 +774,33 @@ function frame(ms) {
     };
   }
 
-  effects = effects.filter(
-    e =>
-      now - e.at <
-      (e.type === 'allDefeated'
-        ? 1.55
-        : e.type === 'lastOne'
-          ? 1.05
-          : e.type === 'chain'
-            ? 0.85
-            : e.type === 'corpse'
-              ? 0.85
-              : e.type === 'heroDeath'
-                ? 0.78
-                : e.type === 'curse' || e.type === 'landDust'
-                  ? 0.28
-                  : e.type === 'explosion'
-                    ? 0.46
-                    : 0.60),
-  );
+  if (!paused) {
+    effects = effects.filter(
+      e =>
+        now - e.at <
+        (e.type === 'allDefeated'
+          ? 1.55
+          : e.type === 'stageBanner'
+            ? 1.15
+            : e.type === 'lastOne'
+              ? 1.05
+              : e.type === 'heartBreak'
+                ? (e.fatal ? 0.92 : 0.58)
+                : e.type === 'chain'
+                  ? 0.85
+                  : e.type === 'corpse'
+                    ? 0.85
+                    : e.type === 'heroDeath'
+                      ? 0.78
+                      : e.type === 'curse' || e.type === 'landDust' || e.type === 'syncWave'
+                        ? 0.28
+                        : e.type === 'explosion'
+                          ? 0.46
+                          : 0.60),
+    );
+  }
   const activeRetryHints = retryHighlightStage === index ? retryHints : null;
-  draw(ctx, stage, run, scene, now, effects, shake, activeRetryHints);
+  draw(ctx, stage, run, scene, now, effects, shake, activeRetryHints, vfx, camOffset);
   requestAnimationFrame(frame);
 }
 
@@ -618,6 +818,9 @@ document.addEventListener('visibilitychange', () => {
   last = 0;
   accumulation = 0;
   queued = false;
+  if (document.hidden && scene === 'play' && !paused) {
+    setPaused(true);
+  }
 });
 const inputController = bindInput($('screen'), [$('action'), $('jump')], press);
 title();

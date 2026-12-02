@@ -7,14 +7,15 @@
   <meta name="description" content="死者も、同じボタンで跳ぶ。Nox Lume Studioのワンボタン・パズルアクション。">
   <link rel="icon" href="data:,">
   <title>PROJECT GRIM</title>
-  <link rel="stylesheet" href="./style.css?v=20261208-1">
+  <link rel="stylesheet" href="./style.css?v=20261210-1">
 </head>
 <body>
   <main class="game" id="game" aria-label="PROJECT GRIM">
     <header class="masthead">
-      <span class="studio"><i></i> NOX LUME STUDIO · Ver.6.2</span>
-      <span id="header-status">ワンボタン・パズルアクション</span>
+      <span class="studio"><i></i> NOX LUME STUDIO · Ver.7.0</span>
+      <span id="header-status">PRESENTATION EDITION</span>
       <div class="audio-bar" data-ui-control="true" aria-label="サウンド・演出設定">
+        <button id="toggle-pause" class="mini-btn" type="button" data-ui-control="true" title="一時停止 (P / ESC)" hidden>⏸</button>
         <button id="toggle-mute" class="mini-btn" type="button" data-ui-control="true" title="ミュート切替">🔊</button>
         <label class="vol-wrap" title="BGM音量">
           <span>BGM</span>
@@ -46,6 +47,7 @@
       <section id="panel" class="panel" aria-labelledby="heading">
         <div class="panel-content">
           <span id="eyebrow" class="eyebrow">NOX LUME STUDIO</span>
+          <img id="title-logo" class="title-logo" alt="PROJECT GRIM" hidden>
           <h1 id="heading">PROJECT GRIM</h1>
           <p id="story"></p>
           <div id="stage-select" class="stage-select" data-ui-control hidden aria-label="ステージ選択"></div>
@@ -59,6 +61,6 @@
       <span class="rotate">横向きにするとコースが見やすくなります</span>
     </footer>
   </main>
-  <script type="module" src="./main.js?v=20261208-1"></script>
+  <script type="module" src="./main.js?v=20261210-1"></script>
 </body>
 </html>

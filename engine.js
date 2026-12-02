@@ -1,58 +1,58 @@
-import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261208-1';
+import { BODY, PHYSICS, SPAWN } from './stages.js?v=20261210-1';
 
 export const STEP = 1 / PHYSICS.hz;
 const HALF = BODY.width / 2;
 
 export const TRAP_LABELS = {
-  spike: '地面のトゲ',
-  roof: '頭上のトゲ',
+  spike: '地面トゲ',
+  roof: '頭上トゲ',
   blade: '回転刃',
   gear: '巨大歯車',
-  low: '低い障害物',
+  low: '障害物',
   wall: '段差',
-  pulse: '飛び出す槍',
+  pulse: '床槍',
   pit: '落とし穴',
   deck: '崩れた甲板',
-  lava: '溶岩の裂け目',
-  collapse: '崩れる床',
+  lava: '溶岩裂け目',
+  collapse: '崩落床',
   press: '石柱プレス',
   pendulum: '振り子罠',
   hammer: '振り子ハンマー',
   firebar: '回転火炎棒',
   chomp: '食虫植物',
   snake: '巨大蛇',
-  hand: '地中からの巨大な手',
+  hand: '巨大な手',
   mimic: 'ミミック',
-  flame: '噴き上がる火柱',
+  flame: '火柱',
   lavaWave: '溶岩の波',
-  arrow: '壁面の矢',
+  arrow: '矢',
   poisonArrow: '毒矢',
-  spear: '飛来する槍',
-  axe: '飛来する戦斧',
-  boomerang: '巨大ブーメラン',
+  spear: '槍',
+  axe: '戦斧',
+  boomerang: 'ブーメラン',
   cannonball: '砲弾',
-  fireball: '火の玉',
-  boulder: '転がる大岩',
+  fireball: '火球',
+  boulder: '大岩',
   ironBall: '鉄球',
-  barrel: '転がる樽',
-  snowball: '巨大雪玉',
+  barrel: '大樽',
+  snowball: '雪玉',
   skull: '骸骨の頭',
   lavaBall: '溶岩弾',
   rock: '落石',
   icicle: '氷柱',
   arrowRain: '矢の雨',
-  statue: '落下する石像',
-  ember: '溶岩弾の雨',
+  statue: '落下石像',
+  ember: '溶岩弾',
   lightning: '落雷',
   ghostSwarm: '幽霊の群れ',
   domino: 'ドミノ石柱',
-  explosion: '爆発する樽',
-  barrelBomb: '爆発する樽',
+  explosion: '爆発樽',
+  barrelBomb: '爆発樽',
   switch: '踏みスイッチ',
   seesaw: 'シーソー床',
   quicksand: '流砂',
-  conveyor: 'ベルトコンベア',
-  iceSlip: '滑る氷床',
+  conveyor: 'コンベア',
+  iceSlip: '氷床',
   wind: '強風',
   geyser: '間欠泉',
 };
@@ -1473,69 +1473,188 @@ export function advance(run, pressed = false) {
   run.jumpBuffered = hero.jumpBufferTicks > 0;
   run.heroForcedAir = !hero.grounded && (tick - hero.lastSpringTick < 78 || tick - hero.lastGeyserTick < 78);
 
-  // Compute physically grounded attack opportunities with exact hero-clearance physics (Sec. 8, 9, 10, 37)
+  // Compute physically grounded attack opportunities with exact 2D jump-arc simulation (Ver.6.3 Sec. 5, 6, 23–26)
   const opportunities = [];
+  const waitOpportunities = [];
   if (livingDead.length > 0 && hero.alive) {
-    const halfG = PHYSICS.gravity / 2;
-    const v0 = PHYSICS.impulse;
+    // Exact forward tick simulator matching advance() for horizontal / bounce / boomerang / sine projectiles
+    const simulateProjectileJump = (p, checkHeroOnly = false) => {
+      let px = p.x;
+      let py = p.y;
+      let pvx = p.vx ?? 0;
+      let pvy = p.vy ?? 0;
+      let page = p.age ?? 0;
+      let preversed = Boolean(p.reversed);
+      let pbounces = p.bounces ?? 0;
+      const pw = p.width;
+      const ph = p.height;
 
-    // 1) Overhead / high-arc projectiles: strictly separate WAIT (unsafe for Grim) vs ATTACK READY (100% safe & hits dead)
+      let hx = hero.x;
+      let hy = hero.y;
+      let hvy = hero.grounded ? PHYSICS.impulse : hero.vy;
+      let heroUnsafe = false;
+
+      const dStates = checkHeroOnly
+        ? []
+        : livingDead.map(d => ({
+            d,
+            x: d.x,
+            y: d.y,
+            vy: (d.grounded || d.y <= 2) ? PHYSICS.impulse : d.vy,
+            hit: false,
+            hitTick: 999,
+            hitX: 0,
+            hitY: 0,
+          }));
+
+      const maxSteps = 86;
+      for (let s = 0; s < maxSteps; s++) {
+        // Step projectile (mirrors stepSpawnersAndProjectiles)
+        const prevPx = px;
+        const prevPy = py;
+        if (p.motion === 'boomerang') {
+          const prevVx = pvx;
+          pvx += (p.accelX || 360) * STEP;
+          px += pvx * STEP;
+          if (!preversed && prevVx < 0 && pvx >= 0) preversed = true;
+          if (preversed && p.returnYDelta) {
+            const targetY = (p.baseY ?? p.y) + p.returnYDelta;
+            py += (targetY - py) * 0.08;
+          }
+        } else if (p.motion === 'sine') {
+          px += pvx * STEP;
+          py = (p.baseY ?? p.y) + Math.sin(page * (p.waveFreq ?? 0.08) + (p.wavePhase ?? 0)) * (p.waveAmp ?? 24);
+        } else if (p.motion === 'bounce') {
+          px += pvx * STEP;
+          pvy -= (p.gravity || 840) * STEP;
+          py += pvy * STEP;
+          const ground = groundAt(stage, px + pw / 2, run);
+          if (ground && pvy < 0 && py <= ground.level && prevPy >= ground.level - 10) {
+            if (pbounces < (p.maxBounces ?? 5) && (p.restitution ?? 0) > 0) {
+              py = ground.level;
+              pvy = Math.abs(pvy) * p.restitution;
+              pbounces++;
+            } else {
+              break;
+            }
+          }
+          if (py < PHYSICS.fallLimit - 60) break;
+        } else {
+          px += pvx * STEP;
+          py += pvy * STEP;
+        }
+        page++;
+
+        // Step jumping hero
+        hx += stage.speed * STEP;
+        hvy -= PHYSICS.gravity * STEP;
+        hy += hvy * STEP;
+        if (hy < 0) {
+          hy = 0;
+          hvy = 0;
+        }
+
+        // Generous hero safety box (+10px horizontal, +6px vertical) guarantees zero false-positive bait deaths!
+        if (
+          hx + HALF + 10 > Math.min(prevPx, px) &&
+          hx - HALF - 10 < Math.max(prevPx, px) + pw &&
+          hy + BODY.height + 6 > Math.min(prevPy, py) &&
+          hy - 2 < Math.max(prevPy, py) + ph
+        ) {
+          heroUnsafe = true;
+          if (checkHeroOnly) return { heroUnsafe: true, hitTargets: [], interceptPoint: null };
+        }
+
+        // Step jumping living dead
+        if (!heroUnsafe && dStates.length > 0) {
+          const beforeBox = { x: prevPx, y: prevPy, width: pw, top: prevPy + ph };
+          const afterBox = { x: px, y: py, width: pw, top: py + ph };
+          for (const ds of dStates) {
+            const dsPrevX = ds.x;
+            const dsPrevY = ds.y;
+            ds.x += stage.speed * STEP;
+            ds.vy -= PHYSICS.gravity * STEP;
+            ds.y += ds.vy * STEP;
+            if (ds.y < 0) {
+              ds.y = 0;
+              ds.vy = 0;
+            }
+            if (ds.hit) continue;
+            // Exact continuous collision check identical to advance()!
+            if (intersects2D({ prevX: dsPrevX, x: ds.x, prevY: dsPrevY, y: ds.y }, beforeBox, afterBox)) {
+              ds.hit = true;
+              ds.hitTick = s;
+              ds.hitX = px + pw / 2;
+              ds.hitY = py + ph / 2;
+            }
+          }
+        }
+      }
+
+      if (heroUnsafe) return { heroUnsafe: true, hitTargets: [], interceptPoint: null };
+      const hits = dStates.filter(ds => ds.hit);
+      if (!hits.length) return { heroUnsafe: false, hitTargets: [], interceptPoint: null };
+      // Chronologically first hit (break ties by frontmost d.x)
+      hits.sort((a, b) => (a.hitTick !== b.hitTick ? a.hitTick - b.hitTick : b.d.x - a.d.x));
+      if (!p.pierce) {
+        return {
+          heroUnsafe: false,
+          hitTargets: [hits[0].d],
+          interceptPoint: { x: hits[0].hitX, y: hits[0].hitY },
+        };
+      }
+      return {
+        heroUnsafe: false,
+        hitTargets: hits.map(h => h.d),
+        interceptPoint: { x: hits[0].hitX, y: hits[0].hitY },
+      };
+    };
+
+    // First check whether jumping NOW would collide with ANY active overhead/bounce/boomerang projectile!
+    let anyJumpBlockingProj = null;
+    const candidateProjectiles = [];
     for (const p of run.projectiles) {
-      if (!p.active || (p.vx ?? 0) >= -20) continue;
-      const isOverhead = (p.y >= 44 && (p.motion === 'horizontal' || p.motion === 'boomerang' || p.motion === 'sine')) ||
-        (p.motion === 'bounce' && p.y >= 40);
-      if (!isOverhead) continue;
+      if (!p.active) continue;
+      const isCandidate =
+        ((p.motion === 'horizontal' || p.motion === 'boomerang' || p.motion === 'sine') && p.y >= 44 && (p.vx ?? 0) < -20) ||
+        (p.motion === 'bounce' && (p.vx ?? 0) < -20);
+      if (!isCandidate) continue;
+      if (p.x > hero.x + 360 || p.x + p.width < hero.x - 440) continue;
+      const sim = simulateProjectileJump(p, false);
+      candidateProjectiles.push({ p, sim });
+      if (sim.heroUnsafe && p.x <= hero.x + 250 && p.x + p.width >= hero.x - 24) {
+        if (!anyJumpBlockingProj || Math.abs(p.x - hero.x) < Math.abs(anyJumpBlockingProj.x - hero.x)) {
+          anyJumpBlockingProj = p;
+        }
+      }
+    }
 
-      const needY = Math.max(0, p.y - BODY.height);
-      const disc = v0 * v0 - 4 * halfG * needY;
-      const tReach = disc >= 0 ? (v0 - Math.sqrt(disc)) / (2 * halfG) : 0.055;
-      // Subtract 25ms (check EARLIER while projectile is still further right) + 10px margin so Grim NEVER clips p!
-      const tSafe = Math.max(0, tReach - 0.025);
-      const projTailAtSafe = (p.x + p.width) + p.vx * tSafe;
-      const heroBackAtSafe = (hero.x - HALF) + stage.speed * tSafe;
-      const heroSafeToJump = projTailAtSafe < heroBackAtSafe - 10;
-
-      if (!heroSafeToJump) {
-        // Still approaching or directly over Grim's jump arc -> WAIT phase (never show "jump now"!)
-        if (p.x <= hero.x + 250 && p.x + p.width >= hero.x - 16) {
-          opportunities.push({
+    // 1) Overhead & bouncing projectiles: strictly distinguish WAIT (blocking Grim) vs ATTACK READY (100% safe & hits dead!)
+    for (const { p, sim } of candidateProjectiles) {
+      if (sim.heroUnsafe) {
+        if (p.x <= hero.x + 250 && p.x + p.width >= hero.x - 24 && (p.y >= 40 || p.motion === 'bounce')) {
+          waitOpportunities.push({
             kind: 'waitOverhead',
             x: p.x + p.width / 2,
             y: p.y + p.height / 2,
             proj: p,
             target: livingDead[0],
             learn: p.learn ?? null,
-            priority: p.learn ? 5 : 2,
+            priority: p.learn ? 6 : p.motion === 'bounce' ? 4 : 2,
           });
         }
         continue;
       }
 
-      // Hero is 100% safe to jump -> check which living dead enemy(s) will physically intercept p on jump!
-      const tEnd = Math.min(0.60, (2 * v0) / PHYSICS.gravity - tReach);
-      const hitTargets = [];
-      for (const d of livingDead) {
-        if (!d.grounded && d.vy <= 0 && d.y < 6) continue;
-        const tailAtReach = (p.x + p.width) + p.vx * tReach;
-        const deadBackAtReach = (d.x - HALF) + stage.speed * tReach;
-        if (tailAtReach < deadBackAtReach + 2) continue; // already passed behind this enemy
+      // If ANOTHER projectile would kill Grim on jump right now, NEVER emit baitProjectile! (Sec. 6 & 23)
+      if (anyJumpBlockingProj) continue;
 
-        const frontAtEnd = p.x + p.vx * tEnd;
-        const deadFrontAtEnd = (d.x + HALF) + stage.speed * tEnd;
-        if (frontAtEnd > deadFrontAtEnd - 2) continue; // too far ahead to reach before landing
-
-        hitTargets.push(d);
-      }
-      if (hitTargets.length > 0) {
-        // Sort front-to-back (largest d.x first)
-        hitTargets.sort((a, b) => b.x - a.x);
-        let bestDead = hitTargets[0];
-        let targets = [bestDead];
-        if (p.pierce) {
-          targets = hitTargets;
-          // For piercing projectiles, highlight primary finishable target while grouping all hitTargets
+      if (sim.hitTargets.length > 0) {
+        const targets = sim.hitTargets;
+        let bestDead = targets[0];
+        if (p.pierce && targets.length > 1) {
           let bestScore = -Infinity;
-          for (const d of hitTargets) {
+          for (const d of targets) {
             const dx = (p.x + p.width / 2) - d.x;
             const score = (d.hp === 1 ? 1000 : 0) - Math.abs(dx - 85);
             if (score > bestScore) {
@@ -1544,6 +1663,7 @@ export function advance(run, pressed = false) {
             }
           }
         }
+        const isLastDuel = livingDead.length === 1;
         opportunities.push({
           kind: 'baitProjectile',
           x: p.x + p.width / 2,
@@ -1551,41 +1671,45 @@ export function advance(run, pressed = false) {
           proj: p,
           target: bestDead,
           targets,
+          interceptPoint: sim.interceptPoint,
           pierce: Boolean(p.pierce),
           learn: p.learn ?? null,
-          priority: (p.learn ? 6 : 3) + (targets.length >= 2 ? 2 : 0) + (bestDead.hp === 1 ? 2 : 0),
+          priority: (p.learn ? 12 : 6) + (isLastDuel ? 4 : 0) + (targets.length >= 2 ? 3 : 0) + (bestDead.hp === 1 ? 2 : 0),
         });
       }
     }
 
     // 2) Overhead gear / firebar Grim has safely cleared while a living dead approaches it
-    for (const [raw, , after] of trapSamples) {
-      if (!after || (raw.kind !== 'gear' && raw.kind !== 'firebar')) continue;
-      const tx = raw.kind === 'firebar' ? raw.pivotX : after.x + after.width / 2;
-      const ty = raw.kind === 'firebar' ? raw.pivotY : (after.y + after.top) / 2;
-      const halfSpan = raw.kind === 'firebar' ? (raw.armLen ?? 58) * 0.65 : after.width / 2;
-      if (tx + halfSpan > hero.x - HALF - 6) continue;
-      let bestDead = null;
-      let bestScore = -Infinity;
-      for (const d of livingDead) {
-        const dx = tx - d.x;
-        if (dx >= 10 && dx <= 190) {
-          const score = (d.hp === 1 ? 1000 : 0) - dx;
-          if (score > bestScore) {
-            bestScore = score;
-            bestDead = d;
+    if (!anyJumpBlockingProj) {
+      for (const [raw, , after] of trapSamples) {
+        if (!after || (raw.kind !== 'gear' && raw.kind !== 'firebar')) continue;
+        const tx = raw.kind === 'firebar' ? raw.pivotX : after.x + after.width / 2;
+        const ty = raw.kind === 'firebar' ? raw.pivotY : (after.y + after.top) / 2;
+        const halfSpan = raw.kind === 'firebar' ? (raw.armLen ?? 58) * 0.65 : after.width / 2;
+        if (tx + halfSpan > hero.x - HALF - 6) continue;
+        let bestDead = null;
+        let bestScore = -Infinity;
+        for (const d of livingDead) {
+          const dx = tx - d.x;
+          if (dx >= 10 && dx <= 190) {
+            const score = (d.hp === 1 ? 1000 : 0) - dx;
+            if (score > bestScore) {
+              bestScore = score;
+              bestDead = d;
+            }
           }
         }
-      }
-      if (bestDead) {
-        opportunities.push({
-          kind: 'baitTrap',
-          x: tx,
-          y: ty,
-          target: bestDead,
-          learn: null,
-          priority: 2 + (bestDead.hp === 1 ? 1 : 0),
-        });
+        if (bestDead) {
+          opportunities.push({
+            kind: 'baitTrap',
+            x: tx,
+            y: ty,
+            target: bestDead,
+            targets: [bestDead],
+            learn: null,
+            priority: 3 + (bestDead.hp === 1 ? 2 : 0),
+          });
+        }
       }
     }
 
@@ -1602,16 +1726,26 @@ export function advance(run, pressed = false) {
             x: sw.x + sw.width / 2,
             y: (sw.level ?? 0) + 12,
             target,
+            targets: [target],
             sw,
             learn: sw.learn ?? null,
-            priority: sw.learn ? 6 : 3,
+            priority: sw.learn ? 11 : 4,
           });
         }
       }
     }
   }
-  opportunities.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
-  run.opportunities = opportunities.slice(0, 2);
+
+  // Visual priority discipline (Sec. 6, 23, 25): show ONLY the single most important cue at a time!
+  // If an overhead/bounce projectile blocks Grim right now, prioritize waitOverhead over rear baits.
+  if (waitOpportunities.length > 0 && opportunities.every(o => o.kind !== 'switchReady')) {
+    waitOpportunities.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+    run.opportunities = waitOpportunities.slice(0, 1);
+  } else {
+    const merged = [...opportunities, ...waitOpportunities];
+    merged.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+    run.opportunities = merged.slice(0, 1);
+  }
 
   run.tick++;
   if (run.outcome === 'running' && hero.x >= stage.goal - 1e-8) {

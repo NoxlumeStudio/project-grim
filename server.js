@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT) || 3000;
+const DEFAULT_PORT = Number(process.env.DEFAULT_APP_PORT) || 3000;
+const NGINX_PORT = Number(process.env.NGINX_PORT) || 0;
+const ENV_PORT = Number(process.env.PORT) || 0;
+const PORT = ENV_PORT && ENV_PORT !== NGINX_PORT ? ENV_PORT : DEFAULT_PORT;
 const HOST = '0.0.0.0';
 
 const BLOCKED_PATHS = new Set([
@@ -59,6 +62,11 @@ async function serveFile(res, filePath, method) {
 const server = http.createServer(async (req, res) => {
   try {
     const method = req.method || 'GET';
+    if (method === 'OPTIONS') {
+      res.writeHead(204, { Allow: 'GET, HEAD, OPTIONS' });
+      res.end();
+      return;
+    }
     if (method !== 'GET' && method !== 'HEAD') {
       res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Method Not Allowed');
@@ -116,6 +124,11 @@ const server = http.createServer(async (req, res) => {
     }
     res.end('Internal Server Error');
   }
+});
+
+server.on('error', err => {
+  console.error(`Failed to start PROJECT GRIM on ${HOST}:${PORT}:`, err);
+  process.exit(1);
 });
 
 server.listen(PORT, HOST, () => {

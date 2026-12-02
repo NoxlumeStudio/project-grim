@@ -1,7 +1,7 @@
 export const ui = {
-  version: 'Ver.6.2',
+  version: 'Ver.7.0',
   title: 'PROJECT GRIM',
-  genre: 'ワンボタン・パズルアクション / Ver.6.2',
+  genre: 'Ver.7.0 PRESENTATION EDITION（演出・音響強化版）',
   hook: '跳べば、死者も跳ぶ。走れば、罠が後ろを襲う。\n迫る危険を逆手に取り、怒り狂う死者を全員撃退して逃げ切れ！',
   start: 'ゲームを始める',
   resume: '続きから始める',
@@ -13,6 +13,10 @@ export const ui = {
   clear: 'ステージクリア',
   failed: '逃走失敗',
   ending: '宝物庫からの脱出',
+  pauseTitle: '一時停止',
+  pauseStory: 'ちょっと一息。準備ができたら逃走を再開しよう。\n（SPACE / クリック / P / ESC で再開）',
+  resumePlay: '逃走を再開',
+  grimCatchphrase: '「今度こそ楽な仕事だ！」',
   epilogue: '崩れ落ちる宝物庫から逃げ切ったグリム。残ったのは数枚の金貨だけ。\nだが、新しい墓を示す地図を拾うと、また目が輝いた。\n「今度こそ楽な仕事だ！」',
   tip: '死者の頭上の♥が耐久力。高く飛ぶ矢は見送るだけでなく、通過後に跳べば後方の死者を狙える。スイッチや崩れる床は踏んで走り抜けるのも手だ。',
   jump: '一斉ジャンプ！',
@@ -46,8 +50,8 @@ export const ui = {
     return causeLabel ? `${causeLabel}で撃破！` : '撃退！';
   },
   finalKillSub: (label, actorName, chainType = null) => {
-    if (chainType) return `${ui.chainLabel(chainType)} ${label}で ${actorName} を撃破！`;
-    return `「${label}」で ${actorName} を撃破！`;
+    if (chainType) return `${label}で撃破！（${ui.chainLabel(chainType)}・${actorName}）`;
+    return `${label}で撃破！（${actorName}）`;
   },
   hintAction: kind => ({
     overhead: '通過後に跳ぶ',

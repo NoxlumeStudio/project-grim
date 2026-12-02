@@ -1,6 +1,7 @@
-import { PHYSICS } from './stages.js?v=20261208-1';
-import { trapState, spawnerTelegraph, groundAt, seesawHeightAt, geyserState, dominoBox } from './engine.js?v=20261208-1';
-import { assets, paintAsset } from './assets.js?v=20261208-1';
+import { PHYSICS } from './stages.js?v=20261210-1';
+import { trapState, spawnerTelegraph, groundAt, seesawHeightAt, geyserState, dominoBox } from './engine.js?v=20261210-1';
+import { assets, paintAsset, resolveActorAsset, resolveTrapAsset, paintTiledLayer } from './assets.js?v=20261210-1';
+import { computeActorPose, classifyCause } from './vfx.js?v=20261210-1';
 
 export const VIEW = { width: 1120, height: 520, floor: 400 };
 const { width: W, height: H, floor: F } = VIEW;
@@ -75,46 +76,100 @@ function backdrop(ctx, stage, camera, time, cover) {
   light.addColorStop(0.63, base);
   light.addColorStop(1, dark);
   box(ctx, light, 0, 0, W, H);
-  if (paintAsset(ctx, assets.backgrounds[stage.theme], 0, 0, W, H, time)) return;
 
-  const glow = ctx.createRadialGradient(W * 0.71, 225, 0, W * 0.71, 225, 500);
-  glow.addColorStop(0, gold + '52');
-  glow.addColorStop(0.57, gold + '12');
+  // Drop-in formal background support (supports multi-layer { far, mid, near } OR single { src })
+  const bgSlot = assets.backgrounds[stage.theme];
+  if (bgSlot) {
+    if (bgSlot.src && paintTiledLayer(ctx, bgSlot, camera, 0.28, W, H, F, time)) return;
+    if (bgSlot.far || bgSlot.mid || bgSlot.near) {
+      let drawnAny = false;
+      if (bgSlot.far) drawnAny = paintTiledLayer(ctx, bgSlot.far, camera, 0.12, W, H, F, time) || drawnAny;
+      if (bgSlot.mid) drawnAny = paintTiledLayer(ctx, bgSlot.mid, camera, 0.34, W, H, F, time) || drawnAny;
+      if (bgSlot.near) drawnAny = paintTiledLayer(ctx, bgSlot.near, camera, 0.62, W, H, F, time) || drawnAny;
+      if (drawnAny) return;
+    }
+  }
+
+  // Gentle ship sway on Stage 4 wreck backdrop ONLY (zero impact on ground/hitboxes!)
+  const shipSwayY = stage.theme === 'wreck' ? Math.sin(time * 1.45) * 2.4 : 0;
+  ctx.save();
+  if (shipSwayY) ctx.translate(0, shipSwayY);
+
+  // Atmospheric radial light source
+  const glow = ctx.createRadialGradient(W * 0.71, 220, 0, W * 0.71, 220, 510);
+  glow.addColorStop(0, gold + '54');
+  glow.addColorStop(0.56, gold + '14');
   glow.addColorStop(1, dark + '00');
   box(ctx, glow, 0, 0, W, H);
 
+  // Stage-distinct far-sky atmosphere (low contrast so hazards pop cleanly)
+  if (stage.theme === 'ice') {
+    const aurora = ctx.createLinearGradient(0, 26, W, 165);
+    aurora.addColorStop(0, 'rgba(116, 240, 255, 0.04)');
+    aurora.addColorStop(0.35, `rgba(130, 255, 224, ${0.12 + Math.sin(time * 1.3) * 0.04})`);
+    aurora.addColorStop(0.68, `rgba(170, 146, 255, ${0.11 + Math.cos(time * 1.1) * 0.04})`);
+    aurora.addColorStop(1, 'rgba(116, 240, 255, 0.03)');
+    ctx.fillStyle = aurora;
+    ctx.beginPath();
+    ctx.moveTo(0, 48);
+    for (let ax = 0; ax <= W; ax += 112) {
+      ctx.lineTo(ax, 58 + Math.sin(time * 0.9 + ax * 0.008) * 18);
+    }
+    ctx.lineTo(W, 165);
+    ctx.lineTo(0, 165);
+    ctx.closePath();
+    ctx.fill();
+  } else if (stage.theme === 'lava') {
+    // Faint distant magma glow at far-wall base (clearly dimmer than active traps)
+    const magma = ctx.createLinearGradient(0, F - 125, 0, F);
+    magma.addColorStop(0, 'rgba(255, 96, 48, 0)');
+    magma.addColorStop(1, `rgba(255, 96, 48, ${0.16 + Math.sin(time * 2.8) * 0.04})`);
+    box(ctx, magma, 0, F - 125, W, 125);
+  } else if (stage.theme === 'jungle') {
+    // Diagonal sunlit canopy shafts
+    ctx.save();
+    for (let s = 0; s < 4; s++) {
+      const sx = ((s * 320 - camera * 0.10) % (W + 260) + (W + 260)) % (W + 260) - 120;
+      polygon(ctx, 'rgba(232, 244, 165, 0.055)', [[sx, 0], [sx + 78, 0], [sx - 24, F], [sx - 104, F]]);
+    }
+    ctx.restore();
+  }
+
+  // Layer 1 (Far, 0.12x): distant arches & silhouettes
+  const farShift = ((camera * 0.12) % 226 + 226) % 226;
   for (let i = -1; i < 8; i++) {
-    const x = i * 226 - (((camera * 0.16) % 226 + 226) % 226);
+    const x = i * 226 - farShift;
     arch(ctx, dark + 'a6', x + 17, cover ? 47 : 78, 191, F);
-    arch(ctx, stone + '63', x + 27, cover ? 62 : 92, 171, F);
+    arch(ctx, stone + '5c', x + 27, cover ? 62 : 92, 171, F);
     arch(ctx, dark + 'df', x + 34, cover ? 76 : 108, 157, F);
-    box(ctx, stone + '64', x + 10, F - 39, 212, 8);
+    box(ctx, stone + '5e', x + 10, F - 39, 212, 8);
     box(ctx, dark + '5a', x + 4, F - 30, 225, 18);
   }
 
-  const stagger = ((camera * 0.39) % 289 + 289) % 289;
+  // Layer 2 (Mid, 0.34x): stage-specific structures & flickering lights
+  const midShift = ((camera * 0.34) % 289 + 289) % 289;
   for (let i = -1; i < 6; i++) {
-    const x = i * 289 - stagger;
+    const x = i * 289 - midShift;
     switch (stage.theme) {
       case 'jungle':
         polygon(ctx, dark + 'd9', [[x, 0], [x + 47, 0], [x + 57, 207], [x + 143, 410], [x + 7, 410], [x + 23, 172]]);
         for (let j = 0; j < 5; j++) circle(ctx, base + 'd0', x + 43 + j * 35, 52 + Math.sin(j + i) * 28, 43);
         break;
       case 'ice':
-        polygon(ctx, stone + 'ac', [[x + 12, F], [x + 45, 263], [x + 77, 320], [x + 122, 192], [x + 159, F]]);
-        polygon(ctx, gold + '68', [[x + 122, 192], [x + 109, F], [x + 159, F]]);
+        polygon(ctx, stone + 'a8', [[x + 12, F], [x + 45, 263], [x + 77, 320], [x + 122, 192], [x + 159, F]]);
+        polygon(ctx, gold + '62', [[x + 122, 192], [x + 109, F], [x + 159, F]]);
         polygon(ctx, dark + 'ef', [[x + 146, 0], [x + 238, 0], [x + 195, 151]]);
         break;
       case 'wreck':
         polygon(ctx, dark + 'de', [[x + 18, F], [x + 81, 235], [x + 268, 268], [x + 229, 329], [x + 135, F]]);
         box(ctx, stone + 'c9', x + 153, 116, 8, 177);
-        polygon(ctx, stone + '87', [[x + 164, 118], [x + 248, 249], [x + 160, 232]]);
+        polygon(ctx, stone + '84', [[x + 164, 118], [x + 248 + Math.sin(time * 2.2 + i) * 5, 249], [x + 160, 232]]);
         break;
       default:
-        box(ctx, stone + 'a8', x + 5, 122, 44, F);
+        box(ctx, stone + 'a4', x + 5, 122, 44, F);
         box(ctx, dark + 'a9', x + 10, 122, 9, F);
-        box(ctx, gold + '60', x - 1, 125, 55, 6);
-        box(ctx, gold + '55', x - 1, F - 34, 55, 5);
+        box(ctx, gold + '5a', x - 1, 125, 55, 6);
+        box(ctx, gold + '52', x - 1, F - 34, 55, 5);
         if (stage.theme === 'lava') {
           for (let j = 0; j < 7; j++) {
             ctx.strokeStyle = dark + 'e8';
@@ -127,33 +182,83 @@ function backdrop(ctx, stage, camera, time, cover) {
           box(ctx, gold + '52', x + 100, 90, 87, 5);
           box(ctx, stone + 'c8', x + 119, 98, 49, 92);
           polygon(ctx, gold + '9b', [[x + 126, 107], [x + 162, 107], [x + 144, 132]]);
+          // Warm gently swaying palace lantern
+          const lSway = Math.sin(time * 2.1 + i) * 4;
+          ctx.strokeStyle = gold + '77';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(x + 215, 0);
+          ctx.lineTo(x + 215 + lSway, 108);
+          ctx.stroke();
+          circle(ctx, 'rgba(255, 206, 120, 0.22)', x + 215 + lSway, 118, 22);
+          box(ctx, '#c9493f', x + 206 + lSway, 108, 18, 22);
+          box(ctx, '#ffe29c', x + 209 + lSway, 112, 12, 14);
+        } else if (stage.theme === 'vault') {
+          // Glittering background treasure mounds
+          polygon(ctx, '#5c41289e', [[x + 76, F], [x + 118, F - 44], [x + 168, F - 34], [x + 216, F]]);
+          polygon(ctx, '#c9974864', [[x + 92, F], [x + 124, F - 34], [x + 166, F - 26], [x + 198, F]]);
+          const glint = 0.35 + 0.45 * Math.sin(time * 5 + i * 1.9);
+          circle(ctx, `rgba(255, 236, 150, ${glint})`, x + 128, F - 25, 2.6);
+          circle(ctx, `rgba(255, 245, 190, ${glint * 0.8})`, x + 162, F - 19, 2.0);
         } else {
-          const symbol = stage.theme === 'crypt' ? '✦' : stage.theme === 'vault' ? '◇' : '◈';
+          const symbol = stage.theme === 'crypt' ? '✦' : '◈';
           ctx.font = '48px Georgia';
-          ctx.fillStyle = gold + '56';
+          ctx.fillStyle = gold + '52';
           ctx.fillText(symbol, x + 112, 185);
         }
     }
     const torchX = x + stage.lane * 0.34;
     const torchY = 271;
-    const aura = ctx.createRadialGradient(torchX, torchY, 0, torchX, torchY, 86);
+    const flicker = 0.88 + Math.sin(time * 13 + i * 2.1) * 0.12;
+    const aura = ctx.createRadialGradient(torchX, torchY, 0, torchX, torchY, 88 * flicker);
     aura.addColorStop(0, gold + '56');
     aura.addColorStop(1, gold + '00');
-    box(ctx, aura, torchX - 86, torchY - 86, 172, 172);
+    box(ctx, aura, torchX - 92, torchY - 92, 184, 184);
     polygon(ctx, stone, [[torchX - 8, torchY + 6], [torchX + 8, torchY + 6], [torchX + 3, torchY + 23], [torchX - 3, torchY + 23]]);
-    const lick = Math.sin(time * 10 + i) * 4;
-    polygon(ctx, gold, [[torchX - 6, torchY + 5], [torchX - 7, torchY - 4], [torchX + lick, torchY - 19], [torchX + 7, torchY - 4], [torchX + 5, torchY + 5]]);
+    const lick = Math.sin(time * 11 + i) * 4.5;
+    polygon(ctx, gold, [[torchX - 6, torchY + 5], [torchX - 7, torchY - 4], [torchX + lick, torchY - 20], [torchX + 7, torchY - 4], [torchX + 5, torchY + 5]]);
     circle(ctx, '#ffe2a1', torchX, torchY, 3);
   }
 
-  for (let i = 0; i < 50; i++) {
+  // Layer 3 (Near-bg, 0.62x): subtle low-contrast architectural depth accents (never competes with traps!)
+  const nearShift = ((camera * 0.62) % 360 + 360) % 360;
+  ctx.save();
+  ctx.globalAlpha = 0.34;
+  for (let i = -1; i < 5; i++) {
+    const nx = i * 360 - nearShift;
+    if (stage.theme === 'jungle') {
+      const sway = Math.sin(time * 2.4 + i) * 8;
+      ctx.strokeStyle = dark;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(nx + 70, 0);
+      ctx.quadraticCurveTo(nx + 70 + sway, 68, nx + 64 + sway * 1.4, 128);
+      ctx.stroke();
+    } else if (stage.theme === 'wreck' || stage.theme === 'crypt' || stage.theme === 'lava') {
+      // Subtle hanging chain / rope silhouette at top ceiling
+      ctx.strokeStyle = dark;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(nx + 95, 0);
+      ctx.lineTo(nx + 95 + Math.sin(time * 1.9 + i) * 4, 78);
+      ctx.stroke();
+    } else {
+      // Low-contrast cornice corbel near ceiling
+      box(ctx, dark, nx + 24, 0, 26, 46);
+      box(ctx, stone, nx + 20, 44, 34, 6);
+    }
+  }
+  ctx.restore();
+
+  for (let i = 0; i < 42; i++) {
     const x = (((i * 137 + 79 - camera * ((i % 3) + 1) * 0.064 - time * (5 + (i % 4))) % W) + W) % W;
     const y = ((i * 73) % 390) + 36 + 4 * Math.sin(time + i);
-    circle(ctx, gold + (i % 3 ? '54' : '91'), x, y, i % 4 === 0 ? 1.6 : 0.8);
+    circle(ctx, gold + (i % 3 ? '4c' : '84'), x, y, i % 4 === 0 ? 1.6 : 0.8);
   }
+  ctx.restore();
 }
 
-function titleMotif(ctx, stage, time) {
+function titleMotif(ctx, stage, time, scene = 'title') {
   const x = 872;
   const y = 245;
   const c = stage.color[2];
@@ -167,7 +272,7 @@ function titleMotif(ctx, stage, time) {
   }
   for (let i = 0; i < 40; i++) {
     ctx.save();
-    ctx.rotate((i * Math.PI) / 20);
+    ctx.rotate((i * Math.PI) / 20 + time * 0.08);
     box(ctx, c + '9b', -1, -145, 2, i % 5 === 0 ? 16 : 5);
     ctx.restore();
   }
@@ -177,12 +282,33 @@ function titleMotif(ctx, stage, time) {
   polygon(ctx, '#76502f', [[-65, 106], [-61, -11], [-49, -66], [-26, -90], [0, -96], [26, -90], [49, -66], [61, -11], [65, 106]]);
   polygon(ctx, '#2a232d', [[-49, 96], [-47, -14], [-33, -66], [0, -88], [33, -66], [47, -14], [49, 96]]);
   ctx.save();
-  ctx.translate(0, -16 + 5 * Math.sin(time * 2));
-  polygon(ctx, '#f5d18d', [[0, -34], [25, -13], [20, 14], [0, 33], [-20, 14], [-25, -13]]);
+  ctx.translate(0, -16 + 5 * Math.sin(time * 2.2));
+  const relicGlow = ctx.createRadialGradient(0, 0, 2, 0, 0, 52);
+  relicGlow.addColorStop(0, 'rgba(255, 230, 145, 0.38)');
+  relicGlow.addColorStop(1, 'rgba(255, 230, 145, 0)');
+  box(ctx, relicGlow, -52, -52, 104, 104);
+  polygon(ctx, '#f5d18d', [[0, -34], [25, -13], [20, 14], [0, 33], [-20, 14], [-25, -13]], '#1c1018', 2);
   polygon(ctx, '#8e623d', [[0, -27], [13, -10], [10, 13], [0, 24], [-10, 13], [-13, -10]]);
   polygon(ctx, '#58a89b', [[0, -17], [8, -6], [4, 13], [0, 18], [-4, 13], [-8, -6]]);
   ctx.restore();
   ctx.restore();
+
+  // Animated Grim silhouette standing / celebrating by the treasure archway!
+  const mockGrim = {
+    id: 'grim',
+    look: 'grim',
+    isHero: true,
+    alive: true,
+    x: scene === 'ending' ? 872 : 764,
+    y: 44,
+    vy: 0,
+    grounded: true,
+    landed: -999,
+    color: '#e3a473',
+    maxHp: 0,
+    hp: 0,
+  };
+  paintActor(ctx, mockGrim, stage, 0, time, Math.floor(time * PHYSICS.hz), 0, 0, 0, null, scene === 'ending' ? 'ending' : 'title');
 }
 
 function drawZones(ctx, stage, camera, time) {
@@ -468,6 +594,9 @@ function drawSwitches(ctx, switches, stage, run, camera, time) {
     }
 
     if (sw.x + sw.width < camera - 20 || sw.x > camera + W + 20) continue;
+    // Formal sprite hook for floor switch
+    const swAsset = resolveTrapAsset('switch', sw.pressed ? 'pressed' : 'base');
+    if (swAsset && paintAsset(ctx, swAsset, x, baseY - 12, sw.width, 14, time)) continue;
     // Switch base & button plate
     box(ctx, '#241a2e', x - 3, baseY - 4, sw.width + 6, 6);
     const lift = sw.pressed ? 2 : 9;
@@ -500,13 +629,19 @@ function drawDominoes(ctx, dominoes, camera, tick) {
     } else if (dom.state === 'fallen') {
       angle = Math.PI / 2;
     }
+    const shakeX = dom.state === 'falling' && angle < 0.25 ? Math.sin(tick * 3.4) * 2.2 : 0;
 
     ctx.save();
-    ctx.translate(pivotX, pivotY);
+    ctx.translate(pivotX + shakeX, pivotY);
     ctx.rotate(dir * angle);
 
     const alpha = dom.state === 'fallen' ? 0.45 : 1;
     ctx.globalAlpha = alpha;
+    const domAsset = resolveTrapAsset('domino', dom.state === 'falling' ? 'falling' : 'base');
+    if (domAsset && paintAsset(ctx, domAsset, 0, 0, dom.width, dom.height, tick / PHYSICS.hz, { anchorX: 0.5, anchorY: 1 })) {
+      ctx.restore();
+      continue;
+    }
     const hw = dom.width / 2;
     // Carved stone pillar
     box(ctx, '#1b1320', -hw - 1.5, -dom.height - 1.5, dom.width + 3, dom.height + 2);
@@ -554,6 +689,8 @@ function drawBarrels(ctx, barrels, camera, tick, time) {
 
     const jitter = b.state === 'fuse' ? Math.sin(tick * 2.8) * 3 : 0;
     const flash = b.state === 'fuse' && Math.floor(tick / 2) % 2 === 0;
+    // Cartoon swelling bulge right before detonation!
+    const bulge = b.state === 'fuse' ? 1 + Math.abs(Math.sin(time * 26)) * 0.14 : 1;
     // Blast radius warning ring during fuse countdown (or subtle caution ring on touchDetonate)
     if (b.state === 'fuse' || b.touchDetonate) {
       ctx.save();
@@ -571,6 +708,12 @@ function drawBarrels(ctx, barrels, camera, tick, time) {
     }
     ctx.save();
     ctx.translate(cx + jitter, cy);
+    ctx.scale(bulge, 2 - bulge * 0.96);
+    const kegAsset = resolveTrapAsset('barrelBomb', b.state === 'fuse' ? 'fuse' : 'base');
+    if (kegAsset && paintAsset(ctx, kegAsset, 0, 0, b.width, b.height, time, { anchorX: 0.5, anchorY: 0.5 })) {
+      ctx.restore();
+      continue;
+    }
     // Powder keg body
     box(ctx, '#1b0d14', -b.width / 2 - 1.5, -b.height / 2 - 1.5, b.width + 3, b.height + 3);
     box(ctx, flash ? '#fff099' : '#c93832', -b.width / 2, -b.height / 2, b.width, b.height);
@@ -1119,26 +1262,52 @@ function drawProjectiles(ctx, stage, run, camera, time) {
           }
         }
       }
+      // Snowball approaching grounded Grim: show crisp ground takeoff chevrons so ice contrast & jump point pop! (Sec. 19)
+      if (p.style === 'snowball' && run?.hero?.alive && run.hero.grounded) {
+        const dist = p.x - run.hero.x;
+        if (dist > 40 && dist < 330) {
+          const closing = Math.max(260, stage.speed + Math.abs(p.vx || 360));
+          const idealLead = Math.round(closing * 0.24);
+          const earlyLead = Math.round(closing * 0.36);
+          const fade = Math.min(1, (330 - dist) / 70) * Math.min(1, (dist - 40) / 36);
+          const pulse = 0.65 + 0.35 * Math.sin(time * 18);
+          ctx.save();
+          ctx.globalAlpha = fade * 0.80 * pulse;
+          ctx.strokeStyle = '#ff7b5c';
+          ctx.lineWidth = 2.4;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          for (const off of [idealLead, earlyLead]) {
+            const gx = p.x - off - camera;
+            if (gx < 24 || gx > W - 24) continue;
+            ctx.beginPath();
+            ctx.moveTo(gx - 5, F - 7);
+            ctx.lineTo(gx + 3, F - 13);
+            ctx.lineTo(gx - 5, F - 19);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
     }
 
     drawProjectileShape(ctx, p, x, y, p.width, p.height, time);
   }
 }
 
-function drawTakeoffGuide(ctx, edgeWorldX, groundY, camera, heroX, color, time) {
+function drawTakeoffGuide(ctx, edgeWorldX, groundY, camera, heroX, color, time, maxDist = 340, offsets = [24, 72]) {
   if (heroX === undefined) return;
   const dist = edgeWorldX - heroX;
-  if (dist < 14 || dist > 300) return;
-  const fade = Math.min(1, (300 - dist) / 70) * Math.min(1, (dist - 14) / 36);
-  const pulse = 0.62 + 0.38 * Math.sin(time * 16);
+  if (dist < 14 || dist > maxDist) return;
+  const fade = Math.min(1, (maxDist - dist) / 80) * Math.min(1, (dist - 14) / 34);
+  const pulse = 0.64 + 0.36 * Math.sin(time * 16);
   ctx.save();
-  ctx.globalAlpha = fade * 0.72 * pulse;
+  ctx.globalAlpha = fade * 0.78 * pulse;
   ctx.strokeStyle = color;
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 2.4;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  // Two crisp ground-level takeoff chevrons leading to the jump lip (normal & early jump zone)
-  for (const off of [28, 74]) {
+  for (const off of offsets) {
     const gx = edgeWorldX - off - camera;
     if (gx < 16 || gx > W - 16) continue;
     ctx.beginPath();
@@ -1154,24 +1323,37 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
   const [, base, gold, stone] = stage.color;
   const heroX = run?.hero?.x;
 
-  // 1. Pits (with high-contrast cliff-lip markers & approaching takeoff chevrons!)
+  // 1. Pits (high-contrast cliff curb + physically accurate takeoff span chevrons so ST1 final pit never blends into exit!)
   for (const pit of stage.pits) {
     if (pit.end < camera - 20 || pit.x > camera + W + 20) continue;
     const x = pit.x - camera;
     const w = pit.end - pit.x;
     const chasm = ctx.createLinearGradient(0, F, 0, H);
-    chasm.addColorStop(0, '#07060d');
+    chasm.addColorStop(0, '#05040a');
     chasm.addColorStop(1, '#120a18');
     box(ctx, chasm, x, F, w, H - F);
-    // Subtle dark drop shading inside chasm walls + crisp bright cliff takeoff edges
-    box(ctx, '#ffcf7d', x - 3, F - 2, 4, 14);
-    box(ctx, '#ff7a5c', x - 4, F - 3, 5, 4);
-    box(ctx, '#ffcf7d', x + w - 1, F - 2, 4, 14);
-    box(ctx, '#ff7a5c', x + w - 1, F - 3, 5, 4);
-    // Downward chasm caution chevron inside pit lip
+    // Bold high-contrast alternating hazard curb on both chasm lips
+    box(ctx, '#140c1a', x - 9, F - 5, 10, 20);
+    box(ctx, '#ffcf7d', x - 7, F - 4, 7, 16);
+    box(ctx, '#ff6852', x - 8, F - 5, 8, 5);
+    box(ctx, '#140c1a', x + w - 1, F - 5, 10, 20);
+    box(ctx, '#ffcf7d', x + w, F - 4, 7, 16);
+    box(ctx, '#ff6852', x + w, F - 5, 8, 5);
+    // Crisp downward chasm warning chevron inside pit mouth
     const mid = x + w / 2;
-    polygon(ctx, 'rgba(255, 132, 102, 0.52)', [[mid - 7, F + 8], [mid + 7, F + 8], [mid, F + 17]]);
-    drawTakeoffGuide(ctx, pit.x, F, camera, heroX, '#ffcf7d', time);
+    polygon(ctx, 'rgba(255, 128, 96, 0.72)', [[mid - 8, F + 7], [mid + 8, F + 7], [mid, F + 18]], '#160a14', 1.4);
+    const safeSpan = Math.max(64, stage.speed * 0.704 - w - 18);
+    drawTakeoffGuide(
+      ctx,
+      pit.x,
+      F,
+      camera,
+      heroX,
+      '#ffcf7d',
+      time,
+      420,
+      [24, Math.round(Math.min(82, safeSpan * 0.52)), Math.round(Math.min(132, safeSpan * 0.85))],
+    );
     if (pit.kind === 'lava') {
       box(ctx, '#912e43', x, F + 65, w, H - F - 65);
       for (let j = 0; j < w; j += 17) circle(ctx, '#ec6b46', x + j, F + 70 + Math.sin(j + time * 7) * 5, 7);
@@ -1269,6 +1451,11 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(rObj.spin);
+      const gearAsset = resolveTrapAsset('gear', 'base');
+      if (gearAsset && paintAsset(ctx, gearAsset, 0, 0, rObj.width, rObj.width, time, { anchorX: 0.5, anchorY: 0.5 })) {
+        ctx.restore();
+        continue;
+      }
       const pts = [];
       for (let j = 0; j < 20; j++) {
         const a = (j * Math.PI) / 10;
@@ -1382,14 +1569,20 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
       }
 
       if (trap.kind === 'mimic') {
+        const mimicAsset = resolveTrapAsset('mimic', active ? 'open' : warning ? 'warning' : 'base');
+        if (mimicAsset && paintAsset(ctx, mimicAsset, cx + jitter, baseY, w, active ? 46 : 30, time, { anchorX: 0.5, anchorY: 1 })) {
+          continue;
+        }
         ctx.save();
         ctx.translate(cx + jitter, baseY);
+        // Comic chatter lid anticipation during warning
+        const chatter = warning ? Math.abs(Math.sin(time * 34)) * 4.2 : 0;
         // Chest lower body
         box(ctx, '#1b1018', -w / 2 - 1, -20, w + 2, 20);
         box(ctx, '#8c5530', -w / 2, -19, w, 18);
         box(ctx, '#f2c85b', -w / 2, -14, w, 4);
         // Opening jaw lid
-        const lidLift = active ? st.ext * 22 : warning ? 5 + st.progress * 5 : 0;
+        const lidLift = active ? st.ext * 22 : warning ? 4 + st.progress * 5 + chatter : 0;
         if (active || warning) {
           // Mouth cavity + fangs + tongue (peeking during warning!)
           box(ctx, '#4f1024', -w / 2 + 2, -18 - lidLift, w - 4, lidLift + 4);
@@ -1790,6 +1983,12 @@ function drawOpportunities(ctx, run, camera, time) {
       continue;
     }
 
+    // Sec. 23 & 29: when front lethal danger demands immediate survival jump, NEVER distract with rear bait prompts!
+    if (run.frontDangerUrgent && !opp.learn && (opp.kind === 'baitProjectile' || opp.kind === 'baitTrap')) {
+      ctx.restore();
+      continue;
+    }
+
     const tx = opp.target.x - camera;
     const ty = F - opp.target.y - 22;
     const isFinish = opp.target.hp === 1;
@@ -1798,10 +1997,12 @@ function drawOpportunities(ctx, run, camera, time) {
     if (opp.kind === 'baitProjectile' || opp.kind === 'baitTrap') {
       const group = opp.targets && opp.targets.length >= 2 ? opp.targets : null;
       const anyFinish = group ? group.some(d => d.hp === 1) : isFinish;
-      // Crisp dashed sightline connecting safely-passed overhead hazard -> targeted dead enemy / group!
-      const lineCol = anyFinish ? `rgba(255, 224, 108, ${0.84 * pulse})` : `rgba(128, 234, 255, ${0.74 * pulse})`;
-      const boxCol = anyFinish ? `rgba(255, 212, 92, ${0.92 * pulse})` : `rgba(146, 238, 255, ${0.80 * pulse})`;
-      circle(ctx, anyFinish ? 'rgba(255, 224, 108, 0.22)' : 'rgba(128, 232, 255, 0.16)', sx, sy, 16, lineCol, 2.2);
+      // Crisp dashed sightline connecting safely-passed overhead/bouncing hazard -> targeted dead enemy / group!
+      const lineCol = anyFinish ? `rgba(255, 224, 108, ${0.88 * pulse})` : `rgba(128, 234, 255, ${0.78 * pulse})`;
+      const boxCol = anyFinish ? `rgba(255, 212, 92, ${0.94 * pulse})` : `rgba(146, 238, 255, ${0.82 * pulse})`;
+      circle(ctx, anyFinish ? 'rgba(255, 224, 108, 0.24)' : 'rgba(128, 232, 255, 0.18)', sx, sy, 16, lineCol, 2.2);
+
+      const isBounceArc = opp.kind === 'baitProjectile' && opp.proj?.motion === 'bounce' && opp.interceptPoint;
 
       if (group) {
         // Unified multi-target bracket for piercing simultaneous sweep!
@@ -1816,8 +2017,14 @@ function drawOpportunities(ctx, run, camera, time) {
         ctx.setLineDash([5, 5]);
         ctx.beginPath();
         ctx.moveTo(sx, sy);
-        ctx.lineTo(midX, Math.min(topY - 8, sy));
-        ctx.lineTo(midX, topY);
+        if (isBounceArc) {
+          const ix = opp.interceptPoint.x - camera;
+          const iy = F - opp.interceptPoint.y;
+          ctx.quadraticCurveTo((sx + ix) * 0.5, Math.min(sy, iy) - 24, midX, topY);
+        } else {
+          ctx.lineTo(midX, Math.min(topY - 8, sy));
+          ctx.lineTo(midX, topY);
+        }
         ctx.stroke();
         ctx.setLineDash([]);
         // Bracket frame spanning all interceptable enemies cleanly
@@ -1836,16 +2043,26 @@ function drawOpportunities(ctx, run, camera, time) {
         ctx.fillText(`×${group.length} 同時`, midX, topY - 8);
       } else {
         ctx.strokeStyle = lineCol;
-        ctx.lineWidth = isFinish ? 2.4 : 2;
+        ctx.lineWidth = isFinish ? 2.6 : 2.1;
         ctx.setLineDash([5, 5]);
         ctx.beginPath();
         ctx.moveTo(sx, sy);
-        ctx.lineTo(tx, Math.min(ty - 24, sy));
-        ctx.lineTo(tx, ty);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        if (isBounceArc) {
+          const ix = opp.interceptPoint.x - camera;
+          const iy = F - opp.interceptPoint.y;
+          ctx.quadraticCurveTo((sx + ix) * 0.5, Math.min(sy, iy) - 22, ix, iy);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          circle(ctx, 'rgba(255, 230, 120, 0.28)', ix, iy, 8, boxCol, 2);
+        } else {
+          ctx.lineTo(tx, Math.min(ty - 24, sy));
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
         ctx.strokeStyle = boxCol;
-        ctx.lineWidth = isFinish ? 2.4 : 2;
+        ctx.lineWidth = isFinish ? 2.5 : 2;
         ctx.strokeRect(tx - 16, ty - 22, 32, 42);
       }
 
@@ -1877,8 +2094,9 @@ function drawOpportunities(ctx, run, camera, time) {
   }
 }
 
-function paintActor(ctx, body, camera, time, tick, deadCount, remainingCount = 1, deadIndex = 0, run = null) {
-  const isHurt = !body.isHero && tick < body.hurtUntilTick;
+function paintActor(ctx, body, stage, camera, time, tick, deadCount, remainingCount = 1, deadIndex = 0, run = null, scene = 'play') {
+  const pose = computeActorPose(body, stage, tick, time, scene);
+  const isHurt = pose.isHurt;
   const isGhost = !body.isHero && (body.recovering || tick < body.ghostUntilTick);
   const activeAttackOpp = Boolean(run?.opportunities?.some(o => o.kind === 'baitProjectile' || o.kind === 'baitTrap'));
   const isTargeted = !body.isHero && Boolean(run?.opportunities?.some(o =>
@@ -1886,16 +2104,13 @@ function paintActor(ctx, body, camera, time, tick, deadCount, remainingCount = 1
   ));
   const isFinishable = !body.isHero && body.hp === 1 && (remainingCount <= 3 || isTargeted || body.maxHp >= 2);
   const isLastOrLow = !body.isHero && (remainingCount <= 2 || isFinishable) && (!activeAttackOpp || isTargeted);
-  const hurtJolt = isHurt ? Math.sin(tick * 2.6) * 3 : 0;
 
-  const x = body.x - camera + hurtJolt;
+  const x = body.x - camera + pose.hurtJolt;
   const y = F - body.y;
   const color = body.color;
-  const phase = time * 20 + (body.gap ?? 0) / 34;
-  const state = body.grounded ? 'run' : body.vy > 0 ? 'jump' : 'fall';
-  const settle = Math.max(0, 1 - (time - body.landed / PHYSICS.hz) * 10);
-
+  const phase = pose.phase;
   const sinkY = body.zoneEffect === 'quicksand' ? 4 : 0;
+
   ctx.save();
   ctx.translate(x, y + sinkY);
   if (isGhost) {
@@ -1907,8 +2122,8 @@ function paintActor(ctx, body, camera, time, tick, deadCount, remainingCount = 1
     }
   }
 
-  // Hero jump-ready footing halo (Sec. 30: instant read for grounded / buffered / forced-airborne!)
-  if (body.isHero) {
+  // Hero jump-ready footing halo (grounded / buffered / forced-airborne)
+  if (body.isHero && scene === 'play') {
     if (run?.jumpReady) {
       ctx.fillStyle = 'rgba(255, 232, 168, 0.24)';
       ctx.beginPath();
@@ -1932,14 +2147,22 @@ function paintActor(ctx, body, camera, time, tick, deadCount, remainingCount = 1
       ctx.ellipse(0, 4, 12, 3.6, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-  } else if (isLastOrLow && (remainingCount <= 3 || isTargeted)) {
-    // Attractive golden finish ring when enemy is at 1 HP or down to final 1-2 pursuers (Sec. 37)
+  } else if (!body.isHero && isLastOrLow && (remainingCount <= 3 || isTargeted)) {
     const pulse = 0.44 + 0.36 * Math.sin(time * 14);
     ctx.strokeStyle = body.hp === 1 ? `rgba(255, 214, 92, ${pulse})` : `rgba(255, 198, 108, ${pulse * 0.72})`;
     ctx.lineWidth = body.hp === 1 ? 2.2 : 1.6;
     ctx.beginPath();
     ctx.ellipse(0, -20, 17, 24, 0, 0, Math.PI * 2);
     ctx.stroke();
+  }
+
+  // Ground contact shadow (scales subtly with altitude)
+  if (body.y >= 0 && scene !== 'title') {
+    const altScale = Math.max(0.45, 1 - Math.max(0, body.y) / 170);
+    ctx.fillStyle = `rgba(9, 6, 15, ${0.36 * altScale})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 13 * altScale, 3.4 * altScale, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   // Clear zone feedback directly on affected actors
@@ -1974,53 +2197,87 @@ function paintActor(ctx, body, camera, time, tick, deadCount, remainingCount = 1
     ctx.stroke();
   }
 
-  if (!paintAsset(ctx, assets.actors[body.id]?.[settle > 0.2 ? 'land' : state], 0, 0, 42, 52, time)) {
+  // Procedural cartoon squash & stretch, forward lean & bob around foot origin (0, 0)
+  ctx.save();
+  ctx.translate(0, pose.bobY);
+  ctx.rotate(pose.tilt);
+  ctx.scale(pose.scaleX, pose.scaleY);
+
+  const actorAsset = resolveActorAsset(body.id, pose.state);
+  let drewFormal = false;
+  if (actorAsset) {
+    // Optional separate secondary treasure sack sprite behind Grim
+    const sackAsset = body.isHero ? assets.actors[body.id]?.sack : null;
+    if (sackAsset?.src) {
+      paintAsset(ctx, sackAsset, -12 + pose.bagLagX, -18 + pose.bagLagY, 22, 24, time, {
+        anchorX: 0.5,
+        anchorY: 0.5,
+        rotation: pose.bagTilt,
+      });
+    }
+    drewFormal = paintAsset(ctx, actorAsset, 0, 0, 42, 52, time, { anchorX: 0.5, anchorY: 1 });
+  }
+
+  if (!drewFormal) {
     // Crisp running dust puffs behind boots
-    if (body.grounded) {
+    if (body.grounded && scene === 'play') {
       const puff = (tick % 12) / 12;
       circle(ctx, body.isHero ? '#ffe4b899' : '#d3bc9775', -8 - puff * 14, -1 - puff * 4, Math.max(0.5, 3.2 * (1 - puff)));
     }
-    const stride = body.grounded ? Math.sin(phase) * 8 : -5;
+    const stride = body.grounded ? Math.sin(phase) * 8.4 * pose.strideAmp : (body.vy > 0 ? -5.5 : 4.2);
     ctx.strokeStyle = body.look === 'grim' ? '#ae8062' : isHurt ? '#ff6474' : color;
     ctx.lineWidth = 4;
     ctx.lineCap = 'round';
     for (const dir of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(dir * 4, -12 + settle * 2);
+      ctx.moveTo(dir * 4, -12);
       ctx.lineTo(dir * 4 + stride * dir * 0.65, -6);
       ctx.lineTo(dir * 4 + stride * dir, -(body.grounded ? 1 + Math.max(0, stride * dir * 0.55) : 4));
       ctx.stroke();
     }
+    // Grim's treasure sack with comic secondary inertia & golden buckle glint!
     if (body.look === 'grim') {
-      polygon(ctx, '#5e3c3c', [[-10, -25], [-22, -22], [-23, -11], [-16, -7], [-8, -10]], '#1a1118', 1.8);
-      polygon(ctx, '#d69a51', [[-13, -24], [-20, -21], [-20, -12], [-12, -10]]);
-      box(ctx, '#5e3c3c', -16, -20, 7, 2);
+      ctx.save();
+      ctx.translate(-12 + pose.bagLagX, -17 + pose.bagLagY);
+      ctx.rotate(pose.bagTilt);
+      polygon(ctx, '#5e3c3c', [[2, -8], [-10, -5], [-11, 6], [-4, 10], [4, 7]], '#1a1118', 2);
+      polygon(ctx, '#d69a51', [[-1, -7], [-8, -4], [-8, 5], [0, 7]]);
+      box(ctx, '#5e3c3c', -4, -3, 7, 2.2);
+      circle(ctx, '#fff0a8', -5, -1, 1.8);
+      ctx.restore();
     }
-    const bob = settle * 2 - (body.grounded ? (1 + Math.sin(phase * 2)) * (body.look === 'talisman' ? 1.4 : 0.65) : 0);
-    ctx.translate(0, bob);
 
     const bodyFill = isHurt ? '#ff4d63' : body.look === 'grim' ? '#cc8b59' : '#403449';
-    polygon(ctx, bodyFill, [[-8, -29], [5, -27], [11, -17], [7, -10], [-8, -10], [-11, -19]], '#160e19', 2);
+    polygon(ctx, bodyFill, [[-8, -29], [5, -27], [11, -17], [7, -10], [-8, -10], [-11, -19]], '#160e19', 2.2);
     box(ctx, isHurt ? '#ffd1d6' : color, -6, -19, 13, 5);
 
     if (body.look === 'wrap') {
       for (let i = 0; i < 3; i++) box(ctx, isHurt ? '#ffe0e4' : color, -8, -26 + i * 6, 14, 2);
     }
     if (body.look === 'headless') {
-      circle(ctx, isHurt ? '#ff7d8d' : color, 9, -19, 8, '#160e19', 2);
-      box(ctx, '#2b202c', 10, -21, 4, 3);
+      circle(ctx, isHurt ? '#ff7d8d' : color, 9, -19 + Math.sin(phase) * 1.5, 8, '#160e19', 2);
+      box(ctx, '#2b202c', 10, -21 + Math.sin(phase) * 1.5, 4, 3);
     } else {
-      circle(ctx, '#1b1220', 2, -31, 10.5);
+      circle(ctx, '#1b1220', 2, -31, 10.6);
       circle(ctx, isHurt ? '#ff7d8d' : body.look === 'grim' ? '#e3a473' : color, 3, -31, 8.2);
       if (body.look === 'grim') {
-        box(ctx, '#46303b', -6, -43, 17, 7);
-        box(ctx, '#765241', -10, -37, 25, 4);
+        const hatLift = !body.grounded && (body.vy ?? 0) < -140 ? -2.2 : 0;
+        box(ctx, '#46303b', -6, -43 + hatLift, 17, 7);
+        box(ctx, '#765241', -10, -37 + hatLift, 25, 4);
         box(ctx, '#241f28', 7, -32, 4, 2);
         box(ctx, '#312631', 7, -26, 6, 2);
+      } else if (isHurt) {
+        // Comic wince "> <" eyes when damaged
+        ctx.strokeStyle = '#1b0f1e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(3, -34); ctx.lineTo(7, -32); ctx.lineTo(3, -30);
+        ctx.moveTo(11, -34); ctx.lineTo(8, -32); ctx.lineTo(11, -30);
+        ctx.stroke();
       } else {
         box(ctx, '#2b2130', 3, -33, 4, 3);
         box(ctx, '#2b2130', 10, -33, 2, 3);
-        box(ctx, isHurt ? '#ffffff' : '#ffe3a1', 4, -33, 2, 1);
+        box(ctx, '#ffe3a1', 4, -33, 2, 1);
       }
     }
     if (body.look === 'crown') polygon(ctx, color, [[-6, -37], [-7, -45], [-1, -41], [4, -46], [9, -41], [14, -45], [12, -36]], '#1a1019', 1.4);
@@ -2035,29 +2292,31 @@ function paintActor(ctx, body, camera, time, tick, deadCount, remainingCount = 1
       polygon(ctx, '#e3dfbe', [[9, -36], [16, -39], [18, -46], [13, -42], [8, -41]], '#1a1019', 1.2);
     }
     if (body.look === 'mask') box(ctx, '#b7756d', -4, -37, 4, 14);
-    if (body.look === 'talisman') box(ctx, '#e9c976', 9, -39, 4, 16);
+    if (body.look === 'talisman') box(ctx, '#e9c976', 9, -39 + Math.sin(phase) * 1.4, 4, 16);
 
     ctx.strokeStyle = isHurt ? '#ff8e9b' : color;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(5, -24);
     ctx.lineTo(10, -20);
-    ctx.lineTo(12 + Math.cos(phase) * 3, -24 + (body.grounded ? 0 : -5));
+    const armLift = (scene === 'cleared' || scene === 'ending') ? -11 : (body.grounded ? 0 : -6);
+    ctx.lineTo(12 + Math.cos(phase) * 3.4, -24 + armLift);
     ctx.stroke();
+  }
+  ctx.restore();
 
-    if (body.look === 'grim') {
-      // Dynamic overhead jump-availability chevron (Sec.26: instant peripheral read without HUD eyes-off!)
-      if (run?.jumpBuffered) {
-        polygon(ctx, '#7ef4ff', [[-6, -55], [6, -55], [0, -47]], '#141022', 1.6);
-      } else if (run?.jumpReady) {
-        polygon(ctx, '#ffe285', [[-5.5, -54], [5.5, -54], [0, -47]], '#1c1220', 1.5);
-      } else {
-        ctx.strokeStyle = 'rgba(220, 200, 240, 0.55)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(-4.5, -53); ctx.lineTo(4.5, -53); ctx.lineTo(0, -48); ctx.closePath();
-        ctx.stroke();
-      }
+  // Dynamic overhead jump-availability chevron (upright, un-squashed!)
+  if (body.isHero && scene === 'play') {
+    if (run?.jumpBuffered) {
+      polygon(ctx, '#7ef4ff', [[-6, -56], [6, -56], [0, -48]], '#141022', 1.6);
+    } else if (run?.jumpReady) {
+      polygon(ctx, '#ffe285', [[-5.5, -55], [5.5, -55], [0, -48]], '#1c1220', 1.5);
+    } else {
+      ctx.strokeStyle = 'rgba(220, 200, 240, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-4.5, -54); ctx.lineTo(4.5, -54); ctx.lineTo(0, -49); ctx.closePath();
+      ctx.stroke();
     }
   }
 
@@ -2072,7 +2331,7 @@ function paintActor(ctx, body, camera, time, tick, deadCount, remainingCount = 1
   ctx.restore();
 
   if (!body.isHero && body.maxHp > 0) {
-    // Sec. 23 & 41: reduce visual noise in large packs (>=5 remaining like FINAL STAGE early), emphasize when <=2 or targeted/hurt/HP1!
+    // Reduce visual noise in large packs (>=5 remaining like FINAL STAGE early), emphasize when <=2 or targeted/hurt/HP1
     const largePack = remainingCount >= 5;
     const crowded = deadCount >= 5;
     const emphasized = isHurt || isTargeted || remainingCount <= 2 || isFinishable;
@@ -2098,15 +2357,17 @@ function paintActor(ctx, body, camera, time, tick, deadCount, remainingCount = 1
   }
 }
 
-function drawEffects(ctx, camera, now, effects) {
+function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
   for (const e of effects) {
     const age = now - e.at;
     const maxAge =
       e.type === 'curse' ? 0.24
+      : e.type === 'syncWave' ? 0.26
+      : e.type === 'stageBanner' ? 1.15
       : e.type === 'landDust' ? 0.28
       : e.type === 'corpse' ? 0.85
       : e.type === 'heroDeath' ? 0.78
-      : e.type === 'heartBreak' ? 0.58
+      : e.type === 'heartBreak' ? (e.fatal ? 0.92 : 0.58)
       : e.type === 'explosion' ? 0.46
       : e.type === 'chain' ? 0.85
       : e.type === 'lastOne' ? 1.05
@@ -2118,12 +2379,57 @@ function drawEffects(ctx, camera, now, effects) {
     const px = e.x - camera;
     const py = F - e.y - 19;
 
+    if (e.type === 'stageBanner') {
+      const p = age / maxAge;
+      const alpha = p < 0.14 ? p / 0.14 : p > 0.74 ? Math.max(0, 1 - (p - 0.74) / 0.26) : 1;
+      ctx.globalAlpha = frontDangerUrgent ? alpha * 0.55 : alpha * 0.94;
+      const bx = W * 0.5;
+      const by = 82 - (p < 0.14 ? (1 - p / 0.14) * 10 : 0);
+      ctx.font = '900 18px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4.6;
+      ctx.strokeStyle = '#180d1f';
+      ctx.strokeText(e.title || '', bx, by);
+      ctx.fillStyle = '#ffe99c';
+      ctx.fillText(e.title || '', bx, by);
+      if (e.sub) {
+        ctx.font = '800 13px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
+        ctx.lineWidth = 3.8;
+        ctx.strokeStyle = '#180d1f';
+        ctx.strokeText(e.sub, bx, by + 21);
+        ctx.fillStyle = '#d6f5ff';
+        ctx.fillText(e.sub, bx, by + 21);
+      }
+      ctx.restore();
+      continue;
+    }
+
+    if (e.type === 'syncWave') {
+      const p = age / maxAge;
+      const fromX = e.fromX - camera;
+      const toX = e.toX - camera;
+      const yLine = F - (e.y ?? 0) - 18;
+      ctx.globalAlpha = Math.max(0, 1 - p) * (frontDangerUrgent ? 0.35 : 0.68);
+      ctx.strokeStyle = '#d5a8ff';
+      ctx.lineWidth = 2.4 * (1 - p) + 0.6;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath();
+      ctx.moveTo(fromX, yLine);
+      ctx.quadraticCurveTo((fromX + toX) * 0.5, yLine - 18 * Math.sin(p * Math.PI), toX, yLine);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      continue;
+    }
+
     if (e.type === 'allDefeated') {
       const p = age / maxAge;
       const alpha = p < 0.12 ? p / 0.12 : Math.max(0, 1 - (p - 0.62) / 0.38);
+      const urgent = Boolean(frontDangerUrgent || e.frontUrgent);
       const kx = (e.killX ?? e.x) - camera;
       const ky = F - (e.killY ?? e.y) - 19;
-      // Causal knockout shockwave ring right at the final-kill spot!
+      // Causal knockout shockwave ring right at the final-kill spot! (Skip hero-side ring when front danger is urgent!)
       if (p < 0.45) {
         const kp = p / 0.45;
         ctx.save();
@@ -2133,42 +2439,52 @@ function drawEffects(ctx, camera, now, effects) {
         ctx.beginPath();
         ctx.arc(kx, ky, 14 + kp * 145, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.strokeStyle = '#ff9866';
-        ctx.lineWidth = 2.6 * (1 - kp) + 0.8;
-        ctx.beginPath();
-        ctx.arc(px, py, 20 + kp * 260, 0, Math.PI * 2);
-        ctx.stroke();
+        if (!urgent) {
+          ctx.strokeStyle = '#ff9866';
+          ctx.lineWidth = 2.6 * (1 - kp) + 0.8;
+          ctx.beginPath();
+          ctx.arc(px, py, 20 + kp * 220, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         ctx.restore();
       }
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = urgent ? alpha * 0.88 : alpha;
       const bx = W * 0.5;
-      const by = 122 - p * 16;
-      // Golden starburst behind banner
+      const by = urgent ? (76 - p * 10) : (118 - p * 16);
+      // Golden starburst behind banner (compact when front danger needs clear sightline)
       ctx.strokeStyle = '#ffe985';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = urgent ? 1.8 : 2.5;
+      const innerRx = urgent ? 82 : 105;
+      const outerRx = urgent ? (104 + p * 16) : (135 + p * 26);
+      const innerRy = urgent ? 18 : 26;
+      const outerRy = urgent ? (24 + p * 5) : (36 + p * 8);
       for (let i = 0; i < 10; i++) {
         const a = (i * Math.PI) / 5 + age * 1.4;
         ctx.beginPath();
-        ctx.moveTo(bx + Math.cos(a) * 105, by + Math.sin(a) * 26);
-        ctx.lineTo(bx + Math.cos(a) * (135 + p * 26), by + Math.sin(a) * (36 + p * 8));
+        ctx.moveTo(bx + Math.cos(a) * innerRx, by + Math.sin(a) * innerRy);
+        ctx.lineTo(bx + Math.cos(a) * outerRx, by + Math.sin(a) * outerRy);
         ctx.stroke();
       }
-      ctx.font = '900 28px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
+      ctx.font = urgent
+        ? '900 22px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif'
+        : '900 28px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.lineWidth = 6;
+      ctx.lineWidth = urgent ? 5 : 6;
       ctx.strokeStyle = '#1b0f22';
       ctx.strokeText(e.text || '死者全滅！出口へ走れ！', bx, by);
       ctx.fillStyle = '#ffec99';
       ctx.fillText(e.text || '死者全滅！出口へ走れ！', bx, by);
       // Causal subtitle so players immediately know WHICH trap delivered the final blow!
       if (e.subText) {
-        ctx.font = '800 15px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
+        ctx.font = urgent
+          ? '800 13.5px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif'
+          : '800 15px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
         ctx.lineWidth = 4.5;
         ctx.strokeStyle = '#160b1d';
-        ctx.strokeText(e.subText, bx, by + 29);
+        ctx.strokeText(e.subText, bx, by + (urgent ? 23 : 29));
         ctx.fillStyle = '#d4f6ff';
-        ctx.fillText(e.subText, bx, by + 29);
+        ctx.fillText(e.subText, bx, by + (urgent ? 23 : 29));
       }
       ctx.restore();
       continue;
@@ -2287,25 +2603,24 @@ function drawEffects(ctx, camera, now, effects) {
         ctx.lineTo(px + Math.cos(a) * r2, py + Math.sin(a) * r2);
         ctx.stroke();
       }
-      const hitText = e.label ? `-1 ${e.label}` : '-1';
-      ctx.font = '900 15px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
+      const hitText = e.fatal && e.label ? `${e.label}で撃破！` : e.label ? `-1 ${e.label}` : '-1';
+      const labelX = Math.max(66, Math.min(W - 66, px));
+      ctx.font = e.fatal
+        ? '900 16px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif'
+        : '900 15px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
       ctx.textAlign = 'center';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = e.fatal ? 4.6 : 4;
       ctx.strokeStyle = '#1b0d18';
-      ctx.strokeText(hitText, px, topY - 12 - age * 28);
-      ctx.fillStyle = '#fff2f4';
-      ctx.fillText(hitText, px, topY - 12 - age * 28);
+      ctx.strokeText(hitText, labelX, topY - 12 - age * (e.fatal ? 22 : 28));
+      ctx.fillStyle = e.fatal ? '#ffef9e' : '#fff2f4';
+      ctx.fillText(hitText, labelX, topY - 12 - age * (e.fatal ? 22 : 28));
       ctx.restore();
       continue;
     }
 
     if (e.type === 'corpse' || e.type === 'heroDeath') {
       const isHero = e.type === 'heroDeath';
-      const cause = e.cause || '';
-      const isSquash = cause === 'domino' || cause === 'press' || cause === 'hammer' || cause === 'statue' || cause === 'rock';
-      const isBlast = cause === 'explosion' || cause === 'barrelBomb' || cause === 'flame' || cause === 'lavaWave';
-      const isRoll = cause === 'boulder' || cause === 'barrel' || cause === 'snowball' || cause === 'ironBall';
-      const isPit = cause === 'pit' || cause === 'collapse' || cause === 'deck' || cause === 'lava';
+      const kind = classifyCause(e.cause || '');
 
       const alpha = Math.max(0, 1 - Math.max(0, age - 0.38) / 0.45);
       ctx.globalAlpha = alpha;
@@ -2316,44 +2631,66 @@ function drawEffects(ctx, camera, now, effects) {
       let sx = age < 0.12 ? 1 + age * 2.6 : Math.max(0.55, 1.32 - age * 0.78);
       let sy = sx;
 
-      if (isSquash) {
-        // Tom & Jerry pancake flatten right on the floor!
-        dx = -age * 30;
+      if (kind === 'squash') {
+        // Tom & Jerry accordion pancake flatten right on the floor!
+        dx = -age * 28;
         dy = 16;
         rot = 0;
-        sx = 1.85 - age * 0.25;
-        sy = 0.26 + Math.sin(age * 26) * 0.05;
-      } else if (isBlast) {
-        // Skyrocketing blast spin with smoke trail!
-        dx = (isHero ? 60 : -140) * age;
-        dy = -age * 360 + age * age * 520;
-        rot = (isHero ? 1 : -1) * age * 16;
+        sx = 1.92 - age * 0.28;
+        sy = 0.24 + Math.sin(age * 28) * 0.055;
+      } else if (kind === 'blast') {
+        // Skyrocketing rocket spin with soot puff!
+        dx = (isHero ? 60 : -145) * age;
+        dy = -age * 375 + age * age * 525;
+        rot = (isHero ? 1 : -1) * age * 17;
         circle(ctx, 'rgba(255, 220, 160, 0.36)', px + dx * 0.5, py + dy * 0.5, 14 * (1 - age));
-      } else if (isRoll) {
+      } else if (kind === 'roll') {
         // Fast backward bowling tumble along the floor
-        dx = -age * 290;
+        dx = -age * 295;
         dy = -Math.abs(Math.sin(age * 14)) * 42;
-        rot = -age * 19;
-      } else if (isPit) {
-        // Comic flailing plunge downward
+        rot = -age * 20;
+      } else if (kind === 'pit') {
+        // Wile-E-Coyote flailing plunge downward
         dx = age * 22;
-        dy = age * 190 + age * age * 260;
-        rot = Math.sin(age * 24) * 0.45;
-        sx = Math.max(0.45, 1 - age * 0.55);
+        dy = age * 195 + age * age * 265;
+        rot = Math.sin(age * 26) * 0.48;
+        sx = Math.max(0.42, 1 - age * 0.55);
         sy = sx;
+      } else if (kind === 'spin') {
+        // High-speed pinwheel whirl
+        dx = -age * 210;
+        dy = -age * 245 + age * age * 460;
+        rot = -age * 26;
+      } else if (kind === 'pierce') {
+        // Sharp comic rear-recoil flip
+        dx = -age * 235;
+        dy = -age * 175 + age * age * 440;
+        rot = -age * 8.5;
+      } else if (kind === 'ice') {
+        // Frost-rimmed slide-tumble
+        dx = -age * 230;
+        dy = -age * 185 + age * age * 430;
+        rot = -age * 12;
+      } else if (kind === 'fire') {
+        // Sooty smoke-poof cartwheel
+        dx = -age * 155;
+        dy = -age * 270 + age * age * 490;
+        rot = -age * 14;
+        circle(ctx, 'rgba(60, 44, 58, 0.45)', px + dx * 0.65, py + dy * 0.65, 11 * (1 - age));
       }
 
       ctx.translate(px + dx, py + dy);
       ctx.rotate(rot);
       ctx.scale(sx, sy);
 
-      if (!isHero && paintAsset(ctx, assets.actors[e.actorId]?.defeat, -20, -24, 42, 48, age)) {
+      const koAsset = resolveActorAsset(isHero ? 'grim' : e.actorId, isHero ? 'death' : 'defeat');
+      if (koAsset && paintAsset(ctx, koAsset, 0, 0, 42, 48, age, { anchorX: 0.5, anchorY: 0.5 })) {
         ctx.restore();
         continue;
       }
-      // Hero / Enemy comical knockout silhouette with X-eyes & orbiting stars
-      const headCol = isHero ? '#e3a473' : (e.color || '#ffe4b5');
-      const torsoCol = isHero ? '#cc8b59' : '#3e2d47';
+      // Hero / Enemy comical knockout silhouette with X-eyes, cause-tint & orbiting stars
+      const headCol = kind === 'fire' ? '#4a3d4c' : kind === 'ice' ? '#c8f4ff' : isHero ? '#e3a473' : (e.color || '#ffe4b5');
+      const torsoCol = kind === 'fire' ? '#332836' : isHero ? '#cc8b59' : '#3e2d47';
       circle(ctx, headCol, 0, -6, 11, '#180f1c', 2.4);
       if (isHero) {
         // Grim's signature explorer hat flying slightly askew!
@@ -2361,7 +2698,7 @@ function drawEffects(ctx, camera, now, effects) {
         box(ctx, '#765241', -13, -17 - age * 16, 26, 3.5);
       }
       polygon(ctx, torsoCol, [[-9, 4], [9, 4], [12, 18], [-12, 18]], '#180f1c', 2);
-      ctx.strokeStyle = '#180f1c';
+      ctx.strokeStyle = kind === 'fire' ? '#ffe8a8' : '#180f1c';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(-6, -10); ctx.lineTo(-1, -5);
@@ -2373,7 +2710,7 @@ function drawEffects(ctx, camera, now, effects) {
         const sa = age * 12 + s * ((Math.PI * 2) / 3);
         const starX = Math.cos(sa) * 19;
         const starY = -19 + Math.sin(sa) * 7;
-        polygon(ctx, '#ffe878', [[starX, starY - 4], [starX + 3.5, starY], [starX, starY + 4], [starX - 3.5, starY]]);
+        polygon(ctx, kind === 'ice' ? '#b8f2ff' : '#ffe878', [[starX, starY - 4], [starX + 3.5, starY], [starX, starY + 4], [starX - 3.5, starY]]);
       }
       ctx.restore();
       continue;
@@ -2402,11 +2739,12 @@ function drawEffects(ctx, camera, now, effects) {
   }
 }
 
-export function draw(ctx, stage, run, scene, now, effects, shake = null, retryHints = null) {
+export function draw(ctx, stage, run, scene, now, effects, shake = null, retryHints = null, vfx = null, camOffset = 0) {
   const cover = scene === 'title' || scene === 'ending';
   const worldTime = run ? run.tick / PHYSICS.hz : 0;
+  const animTime = scene === 'cleared' || scene === 'ending' || scene === 'title' ? now : worldTime;
   const tick = run?.tick ?? 0;
-  const camera = (run?.hero.x ?? 0) - stage.lane;
+  const camera = (run?.hero.x ?? 0) - stage.lane + camOffset;
   const sx = shake?.x ?? 0;
   const sy = shake?.y ?? 0;
 
@@ -2415,7 +2753,7 @@ export function draw(ctx, stage, run, scene, now, effects, shake = null, retryHi
 
   backdrop(ctx, stage, camera, cover ? now : worldTime, cover);
   if (cover) {
-    titleMotif(ctx, stage, now);
+    titleMotif(ctx, stage, now, scene);
   } else {
     course(ctx, stage, run, camera, tick, worldTime, retryHints);
     if (run) {
@@ -2440,10 +2778,10 @@ export function draw(ctx, stage, run, scene, now, effects, shake = null, retryHi
       const deadList = run.dead ?? [];
       for (let i = deadList.length - 1; i >= 0; i--) {
         const body = deadList[i];
-        if (body.alive) paintActor(ctx, body, camera, worldTime, tick, deadCount, remCount, i, run);
+        if (body.alive) paintActor(ctx, body, stage, camera, worldTime, tick, deadCount, remCount, i, run, scene);
       }
       if (run.hero?.alive) {
-        paintActor(ctx, run.hero, camera, worldTime, tick, deadCount, remCount, 0, run);
+        paintActor(ctx, run.hero, stage, camera, animTime, tick, deadCount, remCount, 0, run, scene);
       }
       if (scene === 'play') {
         drawOpportunities(ctx, run, camera, worldTime);
@@ -2451,8 +2789,9 @@ export function draw(ctx, stage, run, scene, now, effects, shake = null, retryHi
     }
   }
 
-  drawEffects(ctx, camera, now, effects);
-  paintAsset(ctx, assets.foregrounds[stage.theme], 0, 0, W, H, worldTime);
+  vfx?.draw(ctx, camera, F, W, Boolean(run?.frontDangerUrgent));
+  drawEffects(ctx, camera, now, effects, Boolean(run?.frontDangerUrgent));
+  paintTiledLayer(ctx, assets.foregrounds[stage.theme], camera, 1.25, W, H, F, worldTime);
   ctx.restore();
 
   const vignette = ctx.createRadialGradient(550, 265, 235, 550, 265, 640);

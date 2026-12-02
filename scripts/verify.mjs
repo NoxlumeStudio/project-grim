@@ -1,5 +1,5 @@
-import { STAGES, PHYSICS } from '../stages.js?v=20261208-1';
-import { advance, start } from '../engine.js?v=20261208-1';
+import { STAGES, PHYSICS } from '../stages.js?v=20261210-1';
+import { advance, start } from '../engine.js?v=20261210-1';
 
 function simulateTicks(stage, jumpTicks) {
   const run = start(stage);
@@ -217,8 +217,8 @@ function testStage1BaitArrowSafety() {
   };
 }
 
-// Ver.6.2 Climax Lone-Survivor Snipe Test (verifies Playtest #7's ST3 Heavy Knight & ST7 Keeper HP1 survivors!)
-function testClimaxLoneSurvivor(stageIndex, survivorId, afterSec) {
+// Ver.6.3 Climax Lone-Survivor Snipe Test (ST3 Knight, ST7 Keeper, FINAL Pharaoh gap=56, FINAL King gap=390!)
+function testClimaxLoneSurvivor(stageIndex, survivorId, afterSec, minClearMs = 240) {
   const stage = STAGES[stageIndex];
   const survTicks = resolveCues(stage, 'survival');
   const survSet = new Set(survTicks);
@@ -229,7 +229,7 @@ function testClimaxLoneSurvivor(stageIndex, survivorId, afterSec) {
     while (r.outcome === 'running' && r.tick < startTick) {
       advance(r, survSet.has(r.tick));
     }
-    // Force exact Playtest #7 state: ONLY the target survivor remains at HP 1!
+    // Force exact climax lone-survivor state: ONLY the target survivor remains at HP 1!
     for (const d of r.dead) {
       if (d.id === survivorId) {
         d.alive = true;
@@ -244,11 +244,14 @@ function testClimaxLoneSurvivor(stageIndex, survivorId, afterSec) {
     return r;
   };
 
+  // Post-climax survival escape jumps (e.g. FINAL's exit pit at 27.60s)
+  const postSurvSet = new Set(survTicks.filter(t => t > startTick + 120));
+
   const probe = prepRun();
   const baitTicks = [];
   const maxTicks = Math.ceil((stage.seconds + 2) * PHYSICS.hz);
   while (probe.outcome === 'running' && probe.tick < maxTicks) {
-    advance(probe, false);
+    advance(probe, postSurvSet.has(probe.tick));
     if (probe.opportunities.some(o => o.kind === 'baitProjectile' && o.targets?.some(t => t.id === survivorId))) {
       baitTicks.push(probe.tick);
     }
@@ -258,25 +261,29 @@ function testClimaxLoneSurvivor(stageIndex, survivorId, afterSec) {
   for (const jt of baitTicks) {
     const r = prepRun();
     while (r.outcome === 'running' && r.tick < maxTicks) {
-      advance(r, r.tick === jt);
+      advance(r, r.tick === jt || postSurvSet.has(r.tick));
     }
     if (r.outcome === 'cleared') clearedCount++;
     else if (r.cause !== 'remaining') heroDeaths++;
   }
   const clearMs = Math.round((clearedCount / PHYSICS.hz) * 1000);
-  return { pass: heroDeaths === 0 && clearMs >= 240, clearMs, baitCount: baitTicks.length, clearedCount, heroDeaths };
+  return { pass: heroDeaths === 0 && clearMs >= minClearMs, clearMs, baitCount: baitTicks.length, clearedCount, heroDeaths };
 }
 
-console.log('=== PROJECT GRIM Ver.6.2 FULL 8-STAGE VERIFICATION ===\n');
+console.log('=== PROJECT GRIM Ver.6.3 FULL 8-STAGE VERIFICATION ===\n');
 
 const dedup = testContinuousContactDeduplication();
 console.log(`[Sec.16 Contact-Entry Multi-Hit Test] pass=${dedup.pass} (gearHits=${dedup.gearHits}, firebarHits=${dedup.fbHits})`);
 const baitSafety = testStage1BaitArrowSafety();
-console.log(`[Ver.6.2 ST1 High-Arrow Bait Safety] pass=${baitSafety.pass} (baitWindow=${baitSafety.windowMs}ms, pharaohWindow=${baitSafety.pharaohMs}ms, mismatches=${baitSafety.targetMismatches}, heroDeaths=${baitSafety.heroDeaths}/${baitSafety.totalTicks})`);
-const st3Knight = testClimaxLoneSurvivor(2, 'knight', 20.9);
-console.log(`[Ver.6.2 ST3 Climax Lone Knight Snipe] pass=${st3Knight.pass} (clearWindow=${st3Knight.clearMs}ms, heroDeaths=${st3Knight.heroDeaths}/${st3Knight.baitCount})`);
-const st7Keeper = testClimaxLoneSurvivor(6, 'keeper', 23.2);
-console.log(`[Ver.6.2 ST7 Climax Lone Keeper Snipe] pass=${st7Keeper.pass} (clearWindow=${st7Keeper.clearMs}ms, heroDeaths=${st7Keeper.heroDeaths}/${st7Keeper.baitCount})\n`);
+console.log(`[Ver.6.3 ST1 High-Arrow Bait Safety] pass=${baitSafety.pass} (baitWindow=${baitSafety.windowMs}ms, pharaohWindow=${baitSafety.pharaohMs}ms, mismatches=${baitSafety.targetMismatches}, heroDeaths=${baitSafety.heroDeaths}/${baitSafety.totalTicks})`);
+const st3Knight = testClimaxLoneSurvivor(2, 'knight', 20.9, 240);
+console.log(`[Ver.6.3 ST3 Climax Lone Knight Snipe] pass=${st3Knight.pass} (clearWindow=${st3Knight.clearMs}ms, heroDeaths=${st3Knight.heroDeaths}/${st3Knight.baitCount})`);
+const st7Keeper = testClimaxLoneSurvivor(6, 'keeper', 23.2, 240);
+console.log(`[Ver.6.3 ST7 Climax Lone Keeper Snipe] pass=${st7Keeper.pass} (clearWindow=${st7Keeper.clearMs}ms, heroDeaths=${st7Keeper.heroDeaths}/${st7Keeper.baitCount})`);
+const finalPharaoh = testClimaxLoneSurvivor(7, 'pharaoh', 23.6, 300);
+console.log(`[Ver.6.3 FINAL Climax Lone Pharaoh (gap 56)] pass=${finalPharaoh.pass} (clearWindow=${finalPharaoh.clearMs}ms, heroDeaths=${finalPharaoh.heroDeaths}/${finalPharaoh.baitCount})`);
+const finalKing = testClimaxLoneSurvivor(7, 'king', 23.6, 300);
+console.log(`[Ver.6.3 FINAL Climax Lone King (gap 390)] pass=${finalKing.pass} (clearWindow=${finalKing.clearMs}ms, heroDeaths=${finalKing.heroDeaths}/${finalKing.baitCount})\n`);
 
 let allCleared = true;
 let allSurvivalLeftDead = true;
@@ -340,7 +347,7 @@ for (const stage of STAGES) {
   console.log(`  No-jump: ${noJumpRun.outcome}(${noJumpRun.cause}@${(noJumpRun.tick / 120).toFixed(2)}s) | Mash: ${mashRun.outcome}(${mashRun.cause}@${(mashRun.tick / 120).toFixed(2)}s) | Rhythm: ${rhythmRun.outcome}(${rhythmRun.cause}@${(rhythmRun.tick / 120).toFixed(2)}s)\n`);
 }
 
-console.log(`SUMMARY: dedup=${dedup.pass} | baitSafe=${baitSafety.pass} | st3Knight=${st3Knight.pass} | st7Keeper=${st7Keeper.pass} | allCleared=${allCleared} | allSurvivalLeftDead=${allSurvivalLeftDead} | allLowRoof=${allLowRoof} | allNoEarlyWipe=${allNoEarlyWipe} | allMaxTickOne=${allMaxTickOne} | allLateFinish=${allLateFinish} | allTightPacing=${allTightPacing}`);
-if (!dedup.pass || !baitSafety.pass || !st3Knight.pass || !st7Keeper.pass || !allCleared || !allSurvivalLeftDead || !allLowRoof || !allNoEarlyWipe || !allMaxTickOne || !allLateFinish || !allTightPacing) {
+console.log(`SUMMARY: dedup=${dedup.pass} | baitSafe=${baitSafety.pass} | st3Knight=${st3Knight.pass} | st7Keeper=${st7Keeper.pass} | finalPharaoh=${finalPharaoh.pass} | finalKing=${finalKing.pass} | allCleared=${allCleared} | allSurvivalLeftDead=${allSurvivalLeftDead} | allLowRoof=${allLowRoof} | allNoEarlyWipe=${allNoEarlyWipe} | allMaxTickOne=${allMaxTickOne} | allLateFinish=${allLateFinish} | allTightPacing=${allTightPacing}`);
+if (!dedup.pass || !baitSafety.pass || !st3Knight.pass || !st7Keeper.pass || !finalPharaoh.pass || !finalKing.pass || !allCleared || !allSurvivalLeftDead || !allLowRoof || !allNoEarlyWipe || !allMaxTickOne || !allLateFinish || !allTightPacing) {
   process.exitCode = 1;
 }
