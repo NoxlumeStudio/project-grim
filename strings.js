@@ -1,7 +1,7 @@
 export const ui = {
-  version: 'Ver.7.0',
+  version: 'Ver.8.1',
   title: 'PROJECT GRIM',
-  genre: 'Ver.7.0 PRESENTATION EDITION（演出・音響強化版）',
+  genre: 'Ver.8.1 TITLE & ENDING EDITION',
   hook: '跳べば、死者も跳ぶ。走れば、罠が後ろを襲う。\n迫る危険を逆手に取り、怒り狂う死者を全員撃退して逃げ切れ！',
   start: 'ゲームを始める',
   resume: '続きから始める',

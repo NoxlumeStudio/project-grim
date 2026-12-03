@@ -1,24 +1,24 @@
 // =============================================================================
-// PROJECT GRIM Ver.7.0 — Procedural Animation & Particle VFX System
+// PROJECT GRIM Ver.8.0 — VISUAL BALANCE EDITION Animation & Particle VFX System
 // Strictly visual presentation layer: NEVER alters physics, hitboxes, or timing.
 // =============================================================================
 import { PHYSICS } from './stages.js?v=20261210-1';
 
-const MAX_PARTICLES = 185;
+const MAX_PARTICLES = 195;
 
 // Per-character archetype personality parameters (purely visual — identical physics!)
 const PERSONALITY = {
-  grim:     { strideAmp: 1.0,  lean: 0.13, jumpTilt: -0.14, fallTilt: 0.10, bobAmp: 2.0, freq: 1.04, squash: 1.0 },
-  crown:    { strideAmp: 0.92, lean: 0.11, jumpTilt: -0.10, fallTilt: 0.08, bobAmp: 1.8, freq: 0.96, squash: 0.95 },
-  helm:     { strideAmp: 0.80, lean: 0.08, jumpTilt: -0.06, fallTilt: 0.06, bobAmp: 1.4, freq: 0.84, squash: 1.18 },
-  pirate:   { strideAmp: 1.12, lean: 0.15, jumpTilt: -0.18, fallTilt: 0.13, bobAmp: 2.3, freq: 1.08, squash: 1.06 },
-  horn:     { strideAmp: 1.16, lean: 0.18, jumpTilt: -0.16, fallTilt: 0.14, bobAmp: 2.5, freq: 1.12, squash: 1.10 },
-  wrap:     { strideAmp: 0.86, lean: 0.07, jumpTilt: -0.08, fallTilt: 0.05, bobAmp: 2.8, freq: 0.90, squash: 0.92 },
-  talisman: { strideAmp: 0.72, lean: 0.06, jumpTilt: -0.05, fallTilt: 0.04, bobAmp: 5.2, freq: 1.02, squash: 1.14 },
-  hood:     { strideAmp: 0.76, lean: 0.10, jumpTilt: -0.11, fallTilt: 0.07, bobAmp: 2.6, freq: 0.78, squash: 0.86 },
-  headless: { strideAmp: 1.02, lean: 0.14, jumpTilt: -0.14, fallTilt: 0.11, bobAmp: 2.4, freq: 1.02, squash: 1.04 },
-  mask:     { strideAmp: 1.05, lean: 0.13, jumpTilt: -0.13, fallTilt: 0.10, bobAmp: 2.1, freq: 1.06, squash: 1.0 },
-  bone:     { strideAmp: 1.08, lean: 0.14, jumpTilt: -0.15, fallTilt: 0.11, bobAmp: 2.3, freq: 1.10, squash: 1.02 },
+  grim:     { strideAmp: 1.02, lean: 0.13, jumpTilt: -0.17, fallTilt: 0.12, bobAmp: 2.5, freq: 1.04, squash: 1.06 },
+  crown:    { strideAmp: 0.94, lean: 0.11, jumpTilt: -0.13, fallTilt: 0.09, bobAmp: 2.2, freq: 0.96, squash: 0.98 },
+  helm:     { strideAmp: 0.82, lean: 0.08, jumpTilt: -0.09, fallTilt: 0.08, bobAmp: 1.8, freq: 0.84, squash: 1.22 },
+  pirate:   { strideAmp: 1.14, lean: 0.15, jumpTilt: -0.21, fallTilt: 0.15, bobAmp: 2.8, freq: 1.08, squash: 1.10 },
+  horn:     { strideAmp: 1.18, lean: 0.18, jumpTilt: -0.19, fallTilt: 0.16, bobAmp: 3.0, freq: 1.12, squash: 1.14 },
+  wrap:     { strideAmp: 0.90, lean: 0.08, jumpTilt: -0.12, fallTilt: 0.08, bobAmp: 3.4, freq: 0.90, squash: 0.96 },
+  talisman: { strideAmp: 0.74, lean: 0.06, jumpTilt: -0.07, fallTilt: 0.05, bobAmp: 6.0, freq: 1.02, squash: 1.18 },
+  hood:     { strideAmp: 0.78, lean: 0.10, jumpTilt: -0.14, fallTilt: 0.09, bobAmp: 3.0, freq: 0.78, squash: 0.90 },
+  headless: { strideAmp: 1.04, lean: 0.14, jumpTilt: -0.17, fallTilt: 0.13, bobAmp: 2.8, freq: 1.02, squash: 1.08 },
+  mask:     { strideAmp: 1.06, lean: 0.13, jumpTilt: -0.16, fallTilt: 0.12, bobAmp: 2.6, freq: 1.06, squash: 1.04 },
+  bone:     { strideAmp: 1.10, lean: 0.14, jumpTilt: -0.18, fallTilt: 0.13, bobAmp: 2.8, freq: 1.10, squash: 1.06 },
 };
 
 const CAUSE_KIND = {
@@ -75,12 +75,12 @@ export function computeActorPose(body, stage, tick, time, scene = 'play') {
   const hurtAge = isHurt ? Math.max(0, 1 - ((body.hurtUntilTick - tick) / 28)) : 1;
   const hurtJolt = isHurt ? Math.sin(tick * 2.9) * (3.6 * (1 - hurtAge * 0.5)) : 0;
 
-  // Landing squash decay (~120ms)
+  // Landing squash + subtle elastic rebound (~135ms, purely visual — zero jump delay)
   const ticksSinceLand = Math.max(0, tick - (body.landed ?? -999));
-  const landWindow = ticksSinceLand < 14 ? 1 - ticksSinceLand / 14 : 0;
-  const landSquash = landWindow > 0 ? Math.sin(landWindow * Math.PI) * 0.18 * p.squash : 0;
+  const landWindow = ticksSinceLand < 16 ? 1 - ticksSinceLand / 16 : 0;
+  const landSquash = landWindow > 0 ? Math.sin(landWindow * Math.PI * 1.25) * 0.22 * p.squash : 0;
 
-  // Jump takeoff stretch & air arc pose
+  // Jump takeoff stretch, apex poise & landing descent arc
   let scaleX = 1;
   let scaleY = 1;
   let tilt = p.lean * speedRatio * zoneSpeedMul;
@@ -91,38 +91,38 @@ export function computeActorPose(body, stage, tick, time, scene = 'play') {
 
   if (!body.grounded) {
     const vy = body.vy ?? 0;
-    if (vy > 260) {
-      // Launch stretch (first ~140ms of jump / spring / geyser)
-      const launchAmt = Math.min(1, (vy - 260) / 210);
-      scaleX = 1 - 0.14 * launchAmt * p.squash;
-      scaleY = 1 + 0.19 * launchAmt * p.squash;
-      tilt = p.jumpTilt - 0.06 * launchAmt;
+    if (vy > 235) {
+      // Crisp immediate launch stretch (first ~155ms of jump / spring / geyser)
+      const launchAmt = Math.min(1, (vy - 235) / 205);
+      scaleX = 1 - 0.16 * launchAmt * p.squash;
+      scaleY = 1 + 0.22 * launchAmt * p.squash;
+      tilt = p.jumpTilt - 0.07 * launchAmt;
       state = 'jump';
-    } else if (Math.abs(vy) <= 125) {
-      // Apex momentary float poise
-      const apexAmt = 1 - Math.abs(vy) / 125;
-      scaleX = 1 + 0.05 * apexAmt;
-      scaleY = 1 - 0.04 * apexAmt;
-      tilt = 0.02;
+    } else if (Math.abs(vy) <= 135) {
+      // Comical cartoon apex hang-time poise (slight horizontal float spread)
+      const apexAmt = 1 - Math.abs(vy) / 135;
+      scaleX = 1 + 0.08 * apexAmt;
+      scaleY = 1 - 0.06 * apexAmt;
+      tilt = (vy >= 0 ? -0.04 : 0.05) * (1 - apexAmt * 0.5);
       state = 'jump';
-    } else if (vy < -125) {
-      // Falling stretch toward landing
-      const fallAmt = Math.min(1, (-vy - 125) / 360);
-      scaleX = 1 - 0.09 * fallAmt * p.squash;
-      scaleY = 1 + 0.11 * fallAmt * p.squash;
-      tilt = p.fallTilt + 0.06 * fallAmt;
+    } else if (vy < -135) {
+      // Dynamic downward stretch & forward anticipation toward landing
+      const fallAmt = Math.min(1, (-vy - 135) / 340);
+      scaleX = 1 - 0.11 * fallAmt * p.squash;
+      scaleY = 1 + 0.14 * fallAmt * p.squash;
+      tilt = p.fallTilt + 0.07 * fallAmt;
       state = 'fall';
     } else {
       state = 'jump';
-      tilt = p.jumpTilt * 0.6;
+      tilt = p.jumpTilt * 0.65;
     }
   } else {
-    // Grounded stride bob + micro squash on footfall
+    // Grounded stride bob + comic footfall micro-squash
     const footPulse = Math.abs(Math.sin(phase));
     bobY = -footPulse * p.bobAmp;
-    const microSquash = (1 - footPulse) * 0.035;
+    const microSquash = (1 - footPulse) * 0.042;
     scaleX = 1 + landSquash + microSquash;
-    scaleY = 1 - landSquash * 0.92 - microSquash;
+    scaleY = 1 - landSquash * 0.90 - microSquash;
     if (landWindow > 0.35) state = 'land';
     if (zone === 'iceSlip') {
       tilt += 0.10;
@@ -142,9 +142,11 @@ export function computeActorPose(body, stage, tick, time, scene = 'play') {
     tilt -= 0.11 + Math.sin(time * 22) * 0.03;
   }
 
-  // Pharaoh extra furious bob, King imposing steadiness
+  // Pharaoh extra furious bob, Mummy wild lunge, King imposing steadiness
   if (body.id === 'pharaoh') {
-    tilt += Math.sin(time * 24) * 0.04;
+    tilt += Math.sin(time * 24) * 0.05;
+  } else if (body.id === 'mummy') {
+    tilt += 0.04 + Math.sin(time * 18) * 0.035;
   } else if (body.id === 'king') {
     bobY *= 0.72;
   }
@@ -152,28 +154,28 @@ export function computeActorPose(body, stage, tick, time, scene = 'play') {
   // Hurt recoil tilt & compression
   if (isHurt) {
     const recoil = 1 - hurtAge;
-    tilt -= 0.24 * recoil;
-    scaleX *= 1 + 0.16 * recoil;
-    scaleY *= 1 - 0.14 * recoil;
+    tilt -= 0.27 * recoil;
+    scaleX *= 1 + 0.18 * recoil;
+    scaleY *= 1 - 0.15 * recoil;
     state = 'hurt';
   }
 
-  // Secondary motion for Grim's heavy treasure sack (follows with comic inertia!)
+  // Secondary motion for Grim's enlarged heavy treasure sack (tethered cleanly to shoulder knot!)
   let bagLagX = 0;
   let bagLagY = 0;
   let bagTilt = 0;
   if (body.isHero) {
     const delayedPhase = phase - 0.85;
     if (body.grounded) {
-      bagLagY = Math.sin(delayedPhase * 2) * 2.4 + landSquash * 16;
-      bagLagX = zone === 'iceSlip' || (zone === 'conveyor' && body.zoneDir > 0) ? -4.2 : zone === 'wind' ? -5.0 : -1.2;
-      bagTilt = Math.sin(delayedPhase) * 0.09 - (zone === 'wind' ? 0.18 : 0) - (zone === 'iceSlip' ? 0.14 : 0);
+      bagLagY = Math.sin(delayedPhase * 2) * 2.6 + Math.max(0, landSquash) * 14;
+      bagLagX = zone === 'iceSlip' || (zone === 'conveyor' && body.zoneDir > 0) ? -3.6 : zone === 'wind' ? -4.2 : -1.0;
+      bagTilt = Math.sin(delayedPhase) * 0.11 - (zone === 'wind' ? 0.18 : 0) - (zone === 'iceSlip' ? 0.14 : 0);
     } else {
-      // Lags behind vertical velocity: drags down on takeoff, floats up on fall!
+      // Drags downward on takeoff, lifts playfully behind Grim on descent without detaching
       const vyNorm = Math.max(-1, Math.min(1, (body.vy ?? 0) / PHYSICS.impulse));
-      bagLagY = vyNorm * 5.2;
-      bagLagX = -2.2;
-      bagTilt = -vyNorm * 0.22;
+      bagLagY = vyNorm * 4.8;
+      bagLagX = -1.8;
+      bagTilt = -vyNorm * 0.24;
     }
   }
 
@@ -237,43 +239,43 @@ export class VfxSystem {
   }
 
   emitJump(actor, theme, isSpring = false, isGeyser = false) {
-    const count = actor.isHero ? (isSpring || isGeyser ? 9 : 6) : 3;
+    const count = actor.isHero ? (isSpring || isGeyser ? 10 : 7) : 4;
     const baseCol = isGeyser ? '#b8f4ff' : isSpring ? '#d8b4ff' : theme === 'ice' ? '#dff8ff' : theme === 'lava' ? '#ffb37b' : '#f0d8b2';
     for (let i = 0; i < count; i++) {
       const dir = i % 2 === 0 ? -1 : 1;
       this.add({
-        x: actor.x + (Math.random() - 0.5) * 14,
+        x: actor.x + (Math.random() - 0.5) * 18,
         y: actor.y + 2,
-        vx: dir * (28 + Math.random() * 68) - (actor.isHero ? 35 : 20),
-        vy: (isSpring || isGeyser ? 95 : 42) + Math.random() * 65,
-        gravity: isGeyser ? -40 : 210,
-        size: (actor.isHero ? 4.4 : 3.2) + Math.random() * 2.2,
-        endSize: 0.5,
-        life: 0.24 + Math.random() * 0.14,
+        vx: dir * (32 + Math.random() * 78) - (actor.isHero ? 38 : 22),
+        vy: (isSpring || isGeyser ? 102 : 48) + Math.random() * 68,
+        gravity: isGeyser ? -40 : 215,
+        size: (actor.isHero ? 5.2 : 3.9) + Math.random() * 2.4,
+        endSize: 0.6,
+        life: 0.25 + Math.random() * 0.14,
         color: baseCol,
         shape: isGeyser ? 'circle' : 'smoke',
-        alpha: actor.isHero ? 0.82 : 0.55,
+        alpha: actor.isHero ? 0.85 : 0.62,
       });
     }
   }
 
   emitLand(actor, theme) {
     const col = theme === 'ice' ? '#d8f6ff' : theme === 'jungle' ? '#9cb376' : theme === 'wreck' ? '#c8a982' : '#e8cda4';
-    const count = actor.isHero ? 7 : 3;
+    const count = actor.isHero ? 8 : 4;
     for (let i = 0; i < count; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       this.add({
-        x: actor.x + side * (4 + Math.random() * 6),
+        x: actor.x + side * (5 + Math.random() * 8),
         y: actor.y + 2,
-        vx: side * (48 + Math.random() * 75),
-        vy: 30 + Math.random() * 52,
+        vx: side * (56 + Math.random() * 85),
+        vy: 34 + Math.random() * 56,
         gravity: 280,
-        size: 3.8 + Math.random() * 2.4,
+        size: 4.5 + Math.random() * 2.6,
         endSize: 0.6,
-        life: 0.22 + Math.random() * 0.14,
+        life: 0.23 + Math.random() * 0.14,
         color: col,
         shape: theme === 'ice' ? 'shard' : 'smoke',
-        alpha: actor.isHero ? 0.78 : 0.48,
+        alpha: actor.isHero ? 0.82 : 0.54,
       });
     }
   }
@@ -281,18 +283,18 @@ export class VfxSystem {
   emitDamage(actor, cause) {
     const kind = classifyCause(cause);
     const col = kind === 'ice' ? '#b8f2ff' : kind === 'fire' ? '#ff9d47' : '#ffe885';
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + Math.random() * 0.4;
-      const spd = 75 + Math.random() * 115;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + Math.random() * 0.4;
+      const spd = 84 + Math.random() * 124;
       this.add({
         x: actor.x,
-        y: actor.y + 22,
+        y: actor.y + 28,
         vx: Math.cos(a) * spd - 35,
-        vy: Math.sin(a) * spd + 45,
+        vy: Math.sin(a) * spd + 48,
         gravity: 340,
         rot: Math.random() * 6,
         vrot: (Math.random() - 0.5) * 14,
-        size: 4 + Math.random() * 2.5,
+        size: 4.6 + Math.random() * 2.8,
         life: 0.30 + Math.random() * 0.16,
         color: i % 2 ? col : '#fff6d8',
         stroke: '#1b0f1e',
@@ -544,7 +546,7 @@ export class VfxSystem {
     const camera = (run.hero?.x ?? 0) - stage.lane;
     const theme = stage.theme;
 
-    // Grim grounded footfall dust / ice glints / sand kicks
+    // Grim grounded footfall dust / ice glints / sand kicks + rolling heavy trap dust puffs
     if (run.hero?.alive && run.hero.grounded) {
       this.runDustAccum += clampedDt;
       const stepInt = run.hero.zoneEffect === 'iceSlip' ? 0.075 : run.hero.zoneEffect === 'quicksand' ? 0.095 : 0.11;
@@ -552,19 +554,39 @@ export class VfxSystem {
         this.runDustAccum = 0;
         const z = run.hero.zoneEffect;
         this.add({
-          x: run.hero.x - 9,
+          x: run.hero.x - 12,
           y: run.hero.y + 2,
-          vx: -65 - Math.random() * 55,
-          vy: (z === 'quicksand' ? 45 : 22) + Math.random() * 34,
+          vx: -72 - Math.random() * 58,
+          vy: (z === 'quicksand' ? 48 : 25) + Math.random() * 36,
           gravity: z === 'iceSlip' ? 90 : 210,
-          size: z === 'iceSlip' ? 3.2 : 3.6 + Math.random() * 2,
-          endSize: 0.6,
-          life: 0.22 + Math.random() * 0.10,
+          size: z === 'iceSlip' ? 3.8 : 4.4 + Math.random() * 2.2,
+          endSize: 0.7,
+          life: 0.24 + Math.random() * 0.10,
           color: z === 'iceSlip' ? '#d4f8ff' : z === 'quicksand' ? '#e8be68' : theme === 'lava' ? '#ffae78' : '#edd6b2',
           shape: z === 'iceSlip' ? 'shard' : 'smoke',
-          alpha: 0.52,
+          alpha: 0.58,
           ambient: true,
         });
+        // Rolling boulder / barrel / snowball ground-rumble dust trail (Sec. 10)
+        for (const proj of run.projectiles ?? []) {
+          if (!proj.active || proj.motion !== 'roller') continue;
+          if (proj.x < camera - 40 || proj.x > camera + viewW + 40) continue;
+          const isSnow = proj.style === 'snowball';
+          this.add({
+            x: proj.x + proj.width * 0.75,
+            y: proj.y + 3,
+            vx: 38 + Math.random() * 44,
+            vy: 28 + Math.random() * 40,
+            gravity: 190,
+            size: (isSnow ? 4.4 : 5.0) + Math.random() * 2.4,
+            endSize: 0.8,
+            life: 0.24 + Math.random() * 0.12,
+            color: isSnow ? '#d8f4ff' : proj.style === 'barrel' ? '#d6b084' : '#e0c49a',
+            shape: isSnow ? 'shard' : 'smoke',
+            alpha: 0.56,
+            ambient: true,
+          });
+        }
       }
     }
 

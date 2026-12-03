@@ -5,7 +5,7 @@ import { ui } from './strings.js?v=20261210-1';
 import { readProgress, remember, rememberCurrent, readSettings, saveSettings } from './progress.js?v=20261210-1';
 import { Sound } from './sound.js?v=20261210-1';
 import { bindInput } from './input.js?v=20261210-1';
-import { assets } from './assets.js?v=20261210-1';
+import { assets, normalizeEntry, preloadAsset } from './assets.js?v=20261210-1';
 import { VfxSystem, classifyCause } from './vfx.js?v=20261210-1';
 
 const $ = id => document.getElementById(id);
@@ -34,6 +34,8 @@ let comboUntil = 0;
 let lastDefeatAt = -10;
 const RETRY_DELAY = 0.32;
 let retryAt = 0;
+const ENDING_HOLD = 1.05;
+let endingReadyAt = 0;
 let pressUntil = 0;
 let slowMoUntil = 0;
 let shakePower = 0;
@@ -77,6 +79,7 @@ function setPaused(nextPaused) {
     panel('paused', ui.stage(index), ui.pauseTitle, ui.pauseStory, ui.resumePlay);
     $('hud').hidden = false;
     $('toggle-pause').hidden = false;
+    if ($('btn-title')) $('btn-title').hidden = false;
   } else {
     scene = 'play';
     $('panel').hidden = true;
@@ -86,8 +89,17 @@ function setPaused(nextPaused) {
   }
 }
 
+function returnToTitle() {
+  if (scene === 'title') return;
+  audio.music(null);
+  inputController?.reset();
+  title();
+}
+
 function bindSettingsControls() {
   const pauseBtn = $('toggle-pause');
+  const titleBtn = $('btn-title');
+  const actionTitleBtn = $('action-title');
   const muteBtn = $('toggle-mute');
   const bgmInput = $('vol-bgm');
   const sfxInput = $('vol-sfx');
@@ -113,6 +125,22 @@ function bindSettingsControls() {
     audio.play('ui_click');
     setPaused(!paused);
     pauseBtn.blur();
+  });
+
+  titleBtn?.addEventListener('click', e => {
+    e.stopPropagation();
+    audio.unlock();
+    audio.play('ui_click');
+    returnToTitle();
+    titleBtn.blur();
+  });
+
+  actionTitleBtn?.addEventListener('click', e => {
+    e.stopPropagation();
+    audio.unlock();
+    audio.play('ui_click');
+    returnToTitle();
+    actionTitleBtn.blur();
   });
 
   window.addEventListener('keydown', e => {
@@ -172,31 +200,38 @@ function bindSettingsControls() {
 
 function renderStageSelect() {
   const wrap = $('stage-select');
-  if (scene !== 'title' || progress.highest === 0) {
+  if (scene !== 'title') {
     wrap.hidden = true;
     return;
   }
   wrap.hidden = false;
   wrap.innerHTML = '';
-  for (let i = 0; i <= progress.highest; i++) {
+  for (let i = 0; i < STAGES.length; i++) {
+    const unlocked = i <= progress.highest;
+    const cleared = progress.cleared.includes(i);
+    const active = i === index;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'stage-chip';
     btn.dataset.uiControl = 'true';
-    btn.dataset.active = String(i === index);
-    btn.dataset.cleared = String(progress.cleared.includes(i));
+    btn.dataset.active = String(active);
+    btn.dataset.cleared = String(cleared);
+    btn.dataset.locked = String(!unlocked);
+    btn.disabled = !unlocked;
     btn.textContent = i === 7 ? 'FINAL' : `ST${i + 1}`;
-    btn.title = STAGES[i].name;
-    btn.addEventListener('click', e => {
-      e.stopPropagation();
-      audio.unlock();
-      audio.play('ui_click');
-      index = i;
-      stage = STAGES[index];
-      rememberCurrent(progress, index, STAGES.length);
-      btn.blur();
-      title();
-    });
+    btn.title = unlocked ? STAGES[i].name : `${STAGES[i].name}（未解放）`;
+    if (unlocked) {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        audio.unlock();
+        audio.play('ui_click');
+        index = i;
+        stage = STAGES[index];
+        rememberCurrent(progress, index, STAGES.length);
+        btn.blur();
+        title();
+      });
+    }
     wrap.appendChild(btn);
   }
 }
@@ -204,38 +239,116 @@ function renderStageSelect() {
 function syncTitleLogo(mode) {
   const logoEl = $('title-logo');
   const headingEl = $('heading');
-  const logoAsset = mode === 'title' ? assets.ui?.logo : null;
-  if (logoEl && logoAsset?.src) {
-    logoEl.src = new URL(logoAsset.src, import.meta.url).href;
-    logoEl.alt = logoAsset.alt || ui.title;
-    logoEl.hidden = false;
-    if (headingEl) headingEl.hidden = true;
+  const logoAsset = mode === 'title' ? normalizeEntry(assets.ui?.logo) : null;
+  if (logoEl && logoAsset) {
+    try {
+      logoEl.onerror = () => {
+        logoEl.hidden = true;
+        if (headingEl) headingEl.hidden = false;
+      };
+      logoEl.onload = () => {
+        if (scene === 'title') {
+          logoEl.hidden = false;
+          if (headingEl) headingEl.hidden = true;
+        }
+      };
+      logoEl.src = new URL(logoAsset.src, import.meta.url).href;
+      logoEl.alt = logoAsset.alt || ui.title;
+      const loaded = logoEl.complete && logoEl.naturalWidth > 0;
+      logoEl.hidden = !loaded;
+      if (headingEl) headingEl.hidden = loaded;
+    } catch {
+      logoEl.hidden = true;
+      if (headingEl) headingEl.hidden = false;
+    }
   } else {
     if (logoEl) logoEl.hidden = true;
     if (headingEl) headingEl.hidden = false;
   }
 }
 
+function syncJumpButtonArtwork() {
+  const jumpEl = $('jump');
+  const baseAsset = normalizeEntry(assets.ui?.jumpButton);
+  const pressedAsset = normalizeEntry(assets.ui?.jumpButtonPressed);
+  if (!jumpEl || !baseAsset) {
+    if (jumpEl) delete jumpEl.dataset.hasArt;
+    return;
+  }
+  try {
+    const baseUrl = new URL(baseAsset.src, import.meta.url).href;
+    const pressedUrl = pressedAsset ? new URL(pressedAsset.src, import.meta.url).href : null;
+    const baseImg = new Image();
+    const applyBase = () => {
+      jumpEl.style.setProperty('--jump-img', `url("${baseUrl}")`);
+      if (!jumpEl.style.getPropertyValue('--jump-img-pressed')) {
+        jumpEl.style.setProperty('--jump-img-pressed', `url("${baseUrl}")`);
+      }
+      jumpEl.dataset.hasArt = 'true';
+    };
+    baseImg.onload = applyBase;
+    baseImg.onerror = () => {
+      delete jumpEl.dataset.hasArt;
+    };
+    baseImg.src = baseUrl;
+    if (baseImg.complete && baseImg.naturalWidth > 0) applyBase();
+
+    if (pressedUrl) {
+      const pressedImg = new Image();
+      const applyPressed = () => {
+        jumpEl.style.setProperty('--jump-img-pressed', `url("${pressedUrl}")`);
+      };
+      pressedImg.onload = applyPressed;
+      pressedImg.src = pressedUrl;
+      if (pressedImg.complete && pressedImg.naturalWidth > 0) applyPressed();
+    }
+  } catch {
+    delete jumpEl.dataset.hasArt;
+  }
+}
+
 function panel(mode, eyebrow, heading, story, action) {
   scene = mode;
-  $('panel').hidden = false;
-  $('panel').dataset.mode = mode;
+  const panelEl = $('panel');
+  panelEl.hidden = false;
+  panelEl.dataset.mode = mode;
   $('eyebrow').textContent = eyebrow;
   $('eyebrow').hidden = !eyebrow;
   $('heading').textContent = heading;
   $('story').textContent = story;
   $('action').textContent = action;
-  $('action').disabled = mode === 'failed';
+  $('action').disabled = mode === 'failed' || (mode === 'ending' && performance.now() / 1000 < endingReadyAt);
   $('hud').hidden = true;
   $('jump-controls').hidden = true;
   $('feedback').textContent = '';
   if ($('toggle-pause')) $('toggle-pause').hidden = mode !== 'paused';
+  if ($('btn-title')) $('btn-title').hidden = mode === 'title';
+  if ($('action-title')) $('action-title').hidden = mode !== 'paused';
   syncTitleLogo(mode);
   renderStageSelect();
-  const art = assets.panels[mode];
-  $('panel').style.backgroundImage = art?.src
-    ? 'linear-gradient(90deg,#100e18f5,#15132342),url("' + new URL(art.src, import.meta.url).href + '")'
-    : '';
+  const art = normalizeEntry(assets.panels?.[mode]);
+  if (mode === 'title' || mode === 'ending') {
+    panelEl.style.backgroundImage = '';
+    if (art) {
+      const ready = preloadAsset(art, loaded => {
+        if (scene === mode) panelEl.dataset.hasArt = String(loaded);
+      });
+      panelEl.dataset.hasArt = String(ready);
+    } else {
+      delete panelEl.dataset.hasArt;
+    }
+  } else {
+    delete panelEl.dataset.hasArt;
+    let panelBg = '';
+    if (art) {
+      try {
+        panelBg = 'linear-gradient(90deg,#100e18f5,#15132342),url("' + new URL(art.src, import.meta.url).href + '")';
+      } catch {
+        panelBg = '';
+      }
+    }
+    panelEl.style.backgroundImage = panelBg;
+  }
 }
 
 function title() {
@@ -302,6 +415,7 @@ function play() {
     $('toggle-pause').textContent = '⏸';
     $('toggle-pause').dataset.paused = 'false';
   }
+  if ($('btn-title')) $('btn-title').hidden = false;
   $('stage-index').textContent = ui.stage(index);
   $('stage-name').textContent = stage.name;
   $('header-status').textContent = ui.loot(stage.loot);
@@ -369,6 +483,7 @@ function press() {
       intro();
       break;
     case 'ending':
+      if (performance.now() / 1000 < endingReadyAt) return;
       audio.play('ui_click');
       index = 0;
       stage = STAGES[index];
@@ -416,6 +531,11 @@ function finish() {
   retryHints = [];
   remember(progress, index, STAGES.length);
   if (index === STAGES.length - 1) {
+    effects = [];
+    vfx.clear();
+    shakePower = 0;
+    camOffset = 0;
+    endingReadyAt = performance.now() / 1000 + ENDING_HOLD;
     audio.play('ending_fanfare');
     panel('ending', '全８ステージクリア', ui.ending, ui.epilogue, ui.back);
   } else {
@@ -764,6 +884,10 @@ function frame(ms) {
     $('action').textContent = ui.retry;
   }
 
+  if (scene === 'ending' && $('action').disabled && performance.now() / 1000 >= endingReadyAt) {
+    $('action').disabled = false;
+  }
+
   let shake = null;
   if (!paused && settings.shake && now < shakeUntil && shakePower > 0) {
     const decay = Math.max(0, (shakeUntil - now) / 0.18);
@@ -813,6 +937,9 @@ function resize() {
 
 resize();
 bindSettingsControls();
+syncJumpButtonArtwork();
+preloadAsset(assets.panels?.title);
+preloadAsset(assets.panels?.ending);
 window.addEventListener('resize', resize);
 document.addEventListener('visibilitychange', () => {
   last = 0;

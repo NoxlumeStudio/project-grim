@@ -12,10 +12,11 @@
 <body>
   <main class="game" id="game" aria-label="PROJECT GRIM">
     <header class="masthead">
-      <span class="studio"><i></i> NOX LUME STUDIO · Ver.7.0</span>
-      <span id="header-status">PRESENTATION EDITION</span>
+      <span class="studio"><i></i> NOX LUME STUDIO · Ver.8.1</span>
+      <span id="header-status">TITLE &amp; ENDING EDITION</span>
       <div class="audio-bar" data-ui-control="true" aria-label="サウンド・演出設定">
         <button id="toggle-pause" class="mini-btn" type="button" data-ui-control="true" title="一時停止 (P / ESC)" hidden>⏸</button>
+        <button id="btn-title" class="mini-btn" type="button" data-ui-control="true" title="タイトル画面へ戻る" hidden>タイトルへ</button>
         <button id="toggle-mute" class="mini-btn" type="button" data-ui-control="true" title="ミュート切替">🔊</button>
         <label class="vol-wrap" title="BGM音量">
           <span>BGM</span>
@@ -46,12 +47,19 @@
       <div id="feedback" class="feedback" aria-hidden="true"></div>
       <section id="panel" class="panel" aria-labelledby="heading">
         <div class="panel-content">
-          <span id="eyebrow" class="eyebrow">NOX LUME STUDIO</span>
-          <img id="title-logo" class="title-logo" alt="PROJECT GRIM" hidden>
-          <h1 id="heading">PROJECT GRIM</h1>
-          <p id="story"></p>
-          <div id="stage-select" class="stage-select" data-ui-control hidden aria-label="ステージ選択"></div>
-          <button id="action" type="button">ゲームを始める</button>
+          <div class="panel-header">
+            <span id="eyebrow" class="eyebrow">NOX LUME STUDIO</span>
+            <img id="title-logo" class="title-logo" alt="PROJECT GRIM" hidden>
+            <h1 id="heading">PROJECT GRIM</h1>
+          </div>
+          <div class="panel-body">
+            <p id="story"></p>
+            <div id="stage-select" class="stage-select" data-ui-control hidden aria-label="ステージ選択"></div>
+            <div class="panel-actions">
+              <button id="action" type="button">ゲームを始める</button>
+              <button id="action-title" class="secondary-btn" type="button" data-ui-control="true" hidden>タイトルへ</button>
+            </div>
+          </div>
         </div>
       </section>
     </div>

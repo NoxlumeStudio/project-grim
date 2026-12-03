@@ -1,10 +1,78 @@
 import { PHYSICS } from './stages.js?v=20261210-1';
 import { trapState, spawnerTelegraph, groundAt, seesawHeightAt, geyserState, dominoBox } from './engine.js?v=20261210-1';
-import { assets, paintAsset, resolveActorAsset, resolveTrapAsset, paintTiledLayer } from './assets.js?v=20261210-1';
+import {
+  assets,
+  VISUAL_SCALE,
+  getActorVisualScale,
+  getActorHeadOffset,
+  isLeaderActor,
+  getLoadedImage,
+  normalizeEntry,
+  paintAsset,
+  resolveActorAsset,
+  resolveTrapAsset,
+  resolveSpawnerDecorAsset,
+  resolveTerrainAsset,
+  paintTiledLayer,
+  paintTiledStrip,
+  paintThreeSlice,
+  paintVerticalTiled,
+} from './assets.js?v=20261210-1';
 import { computeActorPose, classifyCause } from './vfx.js?v=20261210-1';
 
 export const VIEW = { width: 1120, height: 520, floor: 400 };
 const { width: W, height: H, floor: F } = VIEW;
+const ROTATING_PROJECTILES = new Set([
+  'boulder',
+  'rock',
+  'barrel',
+  'snowball',
+  'ironBall',
+  'cannonball',
+  'skull',
+  'boomerang',
+  'axe',
+]);
+const SLENDER_PROJECTILES = new Set(['arrow', 'arrowRain', 'poisonArrow', 'spear']);
+const ROLLING_PROJECTILES = new Set(['boulder', 'rock', 'barrel', 'snowball', 'ironBall', 'skull', 'lavaBall']);
+
+function getProjectileDrawBox(p, x, y, w, h, projAsset = null) {
+  const cx = x + w / 2;
+  let cy = y + h / 2;
+  let drawW = w;
+  let drawH = h;
+  const ov = VISUAL_SCALE.projectiles.overrides[p.style];
+
+  if (SLENDER_PROJECTILES.has(p.style)) {
+    const cfg = (ov && typeof ov === 'object') ? ov : VISUAL_SCALE.projectiles.slender;
+    const isDrop = p.motion === 'drop';
+    const img = projAsset ? getLoadedImage(projAsset.src) : null;
+    const imgAspect = img
+      ? (img.naturalWidth / Math.max(1, projAsset.frames ?? 1)) / Math.max(1, img.naturalHeight)
+      : 2.5;
+    if (isDrop) {
+      drawH = h * cfg.w;
+      drawW = Math.min(cfg.maxH, Math.max(w * cfg.h, drawH / Math.max(1.2, imgAspect)));
+    } else {
+      drawW = w * cfg.w;
+      drawH = Math.min(cfg.maxH, Math.max(h * cfg.h, drawW / Math.max(1.2, imgAspect)));
+    }
+  } else if (ROLLING_PROJECTILES.has(p.style)) {
+    const s = typeof ov === 'number' ? ov : VISUAL_SCALE.projectiles.rolling;
+    drawW = w * s;
+    drawH = h * s;
+    if (p.motion === 'roller') {
+      // Keep enlarged rolling hazards grounded cleanly on the floor surface
+      cy -= (drawH - h) * 0.44;
+    }
+  } else {
+    const s = typeof ov === 'number' ? ov : VISUAL_SCALE.projectiles.flying;
+    drawW = w * s;
+    drawH = h * s;
+  }
+
+  return { cx, cy, drawW, drawH, drawX: cx - drawW / 2, drawY: cy - drawH / 2 };
+}
 
 function polygon(ctx, color, points, stroke = null, lineWidth = 2) {
   ctx.fillStyle = color;
@@ -77,21 +145,35 @@ function backdrop(ctx, stage, camera, time, cover) {
   light.addColorStop(1, dark);
   box(ctx, light, 0, 0, W, H);
 
-  // Drop-in formal background support (supports multi-layer { far, mid, near } OR single { src })
+  // Gentle ship sway on Stage 4 wreck backdrop ONLY (zero impact on ground/hitboxes!)
+  const shipSwayY = stage.theme === 'wreck' ? Math.sin(time * 1.45) * 2.4 : 0;
+
+  // Drop-in formal background support (supports multi-layer { far, mid, near } OR single entry)
   const bgSlot = assets.backgrounds[stage.theme];
   if (bgSlot) {
-    if (bgSlot.src && paintTiledLayer(ctx, bgSlot, camera, 0.28, W, H, F, time)) return;
-    if (bgSlot.far || bgSlot.mid || bgSlot.near) {
-      let drawnAny = false;
-      if (bgSlot.far) drawnAny = paintTiledLayer(ctx, bgSlot.far, camera, 0.12, W, H, F, time) || drawnAny;
-      if (bgSlot.mid) drawnAny = paintTiledLayer(ctx, bgSlot.mid, camera, 0.34, W, H, F, time) || drawnAny;
-      if (bgSlot.near) drawnAny = paintTiledLayer(ctx, bgSlot.near, camera, 0.62, W, H, F, time) || drawnAny;
-      if (drawnAny) return;
+    const singleBg = normalizeEntry(bgSlot);
+    let drawnFormalBg = false;
+    if (singleBg && paintTiledLayer(ctx, singleBg, camera, 0.28, W, H, F, time, { offsetY: shipSwayY })) {
+      drawnFormalBg = true;
+    } else if (bgSlot.far || bgSlot.mid || bgSlot.near) {
+      if (bgSlot.far) drawnFormalBg = paintTiledLayer(ctx, bgSlot.far, camera, 0.12, W, H, F, time, { offsetY: shipSwayY * 0.45 }) || drawnFormalBg;
+      if (bgSlot.mid) drawnFormalBg = paintTiledLayer(ctx, bgSlot.mid, camera, 0.34, W, H, F, time, { offsetY: shipSwayY * 0.85 }) || drawnFormalBg;
+      if (bgSlot.near) drawnFormalBg = paintTiledLayer(ctx, bgSlot.near, camera, 0.62, W, H, F, time, { offsetY: shipSwayY, alpha: cover ? 1 : VISUAL_SCALE.backdrop.nearAlpha }) || drawnFormalBg;
+    }
+    if (drawnFormalBg) {
+      // Subtle atmospheric separation veil across the active play corridor so characters & traps pop forward
+      if (!cover && VISUAL_SCALE.backdrop.playVeilAlpha > 0) {
+        const veil = ctx.createLinearGradient(0, 110, 0, F);
+        veil.addColorStop(0, 'rgba(12, 8, 22, 0)');
+        veil.addColorStop(0.55, `rgba(12, 8, 22, ${(VISUAL_SCALE.backdrop.playVeilAlpha * 0.72).toFixed(3)})`);
+        veil.addColorStop(0.88, `rgba(12, 8, 22, ${VISUAL_SCALE.backdrop.playVeilAlpha.toFixed(3)})`);
+        veil.addColorStop(1, 'rgba(12, 8, 22, 0.08)');
+        box(ctx, veil, 0, 110, W, F - 110);
+      }
+      return;
     }
   }
 
-  // Gentle ship sway on Stage 4 wreck backdrop ONLY (zero impact on ground/hitboxes!)
-  const shipSwayY = stage.theme === 'wreck' ? Math.sin(time * 1.45) * 2.4 : 0;
   ctx.save();
   if (shipSwayY) ctx.translate(0, shipSwayY);
 
@@ -360,14 +442,19 @@ function drawZones(ctx, stage, camera, time) {
       ctx.restore();
     } else if (z.kind === 'quicksand') {
       // Sunken swirling sand basin (non-lethal slow zone)
-      box(ctx, '#6e471d', x - 2, top - 1, w + 4, 20);
-      const sq = ctx.createLinearGradient(0, top - 2, 0, top + 18);
-      sq.addColorStop(0, '#e8c474');
-      sq.addColorStop(0.35, '#c49246');
-      sq.addColorStop(1, '#7a4d20');
-      box(ctx, sq, x, top - 2, w, 19);
-      // Inward-pulling sand eddies & sinking ripples
+      const qsAsset = resolveTerrainAsset('zones', 'quicksand', 'base');
+      const drewQs = Boolean(qsAsset && paintTiledStrip(ctx, qsAsset, x, top - 2, w, 22, x + camera, time));
+      if (!drewQs) {
+        box(ctx, '#6e471d', x - 2, top - 1, w + 4, 20);
+        const sq = ctx.createLinearGradient(0, top - 2, 0, top + 18);
+        sq.addColorStop(0, '#e8c474');
+        sq.addColorStop(0.35, '#c49246');
+        sq.addColorStop(1, '#7a4d20');
+        box(ctx, sq, x, top - 2, w, 19);
+      }
+      // Inward-pulling sand eddies & sinking ripples (preserved over formal sprite for dynamic readability)
       ctx.save();
+      if (drewQs) ctx.globalAlpha = 0.72;
       ctx.strokeStyle = '#5c3512';
       ctx.lineWidth = 1.8;
       for (let sx = x + 16; sx < x + w - 12; sx += 28) {
@@ -391,16 +478,20 @@ function drawZones(ctx, stage, camera, time) {
       const dir = (z.speedDelta ?? 95) >= 0 ? 1 : -1;
       const accent = dir > 0 ? '#3ef2ff' : '#ffc145';
       const glow = dir > 0 ? 'rgba(62, 242, 255, 0.24)' : 'rgba(255, 193, 69, 0.24)';
-      // Mechanical housing & glow rim
-      box(ctx, '#16131f', x - 2, top - 5, w + 4, 18);
-      box(ctx, '#2b2838', x, top - 3, w, 14);
-      box(ctx, glow, x + 6, top - 5, w - 12, 3);
-      // Moving belt treads
-      const treadStep = 14;
-      const treadOff = ((time * 115 * dir) % treadStep + treadStep) % treadStep;
-      for (let sx = x + 8 + treadOff; sx < x + w - 8; sx += treadStep) {
-        box(ctx, '#454057', sx, top - 2, 3, 12);
+      const convAsset = resolveTerrainAsset('zones', 'conveyor', dir > 0 ? 'fast' : 'slow', 'base');
+      const drewConv = Boolean(convAsset && paintTiledStrip(ctx, convAsset, x, top - 4, w, 18, x + camera - time * 115 * dir, time));
+      if (!drewConv) {
+        // Mechanical housing & glow rim
+        box(ctx, '#16131f', x - 2, top - 5, w + 4, 18);
+        box(ctx, '#2b2838', x, top - 3, w, 14);
+        // Moving belt treads
+        const treadStep = 14;
+        const treadOff = ((time * 115 * dir) % treadStep + treadStep) % treadStep;
+        for (let sx = x + 8 + treadOff; sx < x + w - 8; sx += treadStep) {
+          box(ctx, '#454057', sx, top - 2, 3, 12);
+        }
       }
+      box(ctx, glow, x + 6, top - 5, w - 12, 3);
       // Bold color-coded directional chevrons (cyan >> forward, amber << reverse)
       const step = 24;
       const offset = ((time * 120 * dir) % step + step) % step;
@@ -429,14 +520,19 @@ function drawZones(ctx, stage, camera, time) {
       }
     } else if (z.kind === 'iceSlip') {
       // Glossy slippery ice sheet with specular reflections & forward glide glints
-      const ig = ctx.createLinearGradient(0, top - 4, 0, top + 10);
-      ig.addColorStop(0, '#f2fdff');
-      ig.addColorStop(0.35, '#8ee8ff');
-      ig.addColorStop(1, '#399ec4');
-      box(ctx, ig, x, top - 4, w, 13);
-      box(ctx, '#ffffff', x, top - 4, w, 2.5);
+      const iceAsset = resolveTerrainAsset('zones', 'iceSlip', 'base');
+      const drewIce = Boolean(iceAsset && paintTiledStrip(ctx, iceAsset, x, top - 4, w, 15, x + camera, time));
+      if (!drewIce) {
+        const ig = ctx.createLinearGradient(0, top - 4, 0, top + 10);
+        ig.addColorStop(0, '#f2fdff');
+        ig.addColorStop(0.35, '#8ee8ff');
+        ig.addColorStop(1, '#399ec4');
+        box(ctx, ig, x, top - 4, w, 13);
+        box(ctx, '#ffffff', x, top - 4, w, 2.5);
+      }
       // Scrolling diagonal specular sheen bands
       ctx.save();
+      if (drewIce) ctx.globalAlpha = 0.72;
       ctx.beginPath();
       ctx.rect(x, top - 4, w, 13);
       ctx.clip();
@@ -459,7 +555,7 @@ function drawZones(ctx, stage, camera, time) {
   }
 }
 
-function drawSeesaws(ctx, seesaws, camera) {
+function drawSeesaws(ctx, seesaws, camera, time = 0) {
   for (const ss of seesaws ?? []) {
     if (ss.end < camera - 40 || ss.x > camera + W + 40) continue;
     const x1 = ss.x - camera;
@@ -469,33 +565,42 @@ function drawSeesaws(ctx, seesaws, camera) {
     const y2 = F - seesawHeightAt(ss, ss.end);
     const baseY = F - ss.level;
 
-    // Fulcrum triangle
-    polygon(ctx, '#4a3530', [[mx - 16, baseY + 26], [mx + 16, baseY + 26], [mx, baseY + 4]], '#181018', 2);
-    circle(ctx, '#f2c777', mx, baseY + 5, 5, '#181018', 1.8);
+    // Fulcrum triangle (formal sprite OR procedural fallback)
+    const ssScale = VISUAL_SCALE.traps.large.seesaw;
+    const fulcrumAsset = resolveTrapAsset('seesaw', 'fulcrum');
+    if (!fulcrumAsset || !paintAsset(ctx, fulcrumAsset, mx, baseY + 26, Math.round(36 * ssScale), Math.round(24 * ssScale), time, { anchorX: 0.5, anchorY: 1 })) {
+      polygon(ctx, '#4a3530', [[mx - 16, baseY + 26], [mx + 16, baseY + 26], [mx, baseY + 4]], '#181018', 2);
+      circle(ctx, '#f2c777', mx, baseY + 5, 5, '#181018', 1.8);
+    }
 
-    // Tilting plank
+    // Tilting plank (formal sprite OR procedural fallback)
     ctx.save();
-    ctx.strokeStyle = '#1b1116';
-    ctx.lineWidth = 13;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x1, y1 + 4);
-    ctx.lineTo(x2, y2 + 4);
-    ctx.stroke();
+    const plankAsset = resolveTrapAsset('seesaw', 'plank');
+    const plankLen = Math.hypot(x2 - x1, y2 - y1);
+    const plankAngle = Math.atan2(y2 - y1, x2 - x1);
+    if (!plankAsset || !paintAsset(ctx, plankAsset, mx, (y1 + y2) / 2 + 4, plankLen, Math.round(14 * ssScale), time, { anchorX: 0.5, anchorY: 0.5, rotation: plankAngle })) {
+      ctx.strokeStyle = '#1b1116';
+      ctx.lineWidth = 13;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 + 4);
+      ctx.lineTo(x2, y2 + 4);
+      ctx.stroke();
 
-    ctx.strokeStyle = '#c9884f';
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1 + 4);
-    ctx.lineTo(x2, y2 + 4);
-    ctx.stroke();
+      ctx.strokeStyle = '#c9884f';
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 + 4);
+      ctx.lineTo(x2, y2 + 4);
+      ctx.stroke();
 
-    ctx.strokeStyle = '#ffe0a3';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1 + 1);
-    ctx.lineTo(x2, y2 + 1);
-    ctx.stroke();
+      ctx.strokeStyle = '#ffe0a3';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 + 1);
+      ctx.lineTo(x2, y2 + 1);
+      ctx.stroke();
+    }
 
     // Launch chevron when tilted up on left
     if (ss.tilt > 0.3) {
@@ -594,15 +699,25 @@ function drawSwitches(ctx, switches, stage, run, camera, time) {
     }
 
     if (sw.x + sw.width < camera - 20 || sw.x > camera + W + 20) continue;
-    // Formal sprite hook for floor switch
-    const swAsset = resolveTrapAsset('switch', sw.pressed ? 'pressed' : 'base');
-    if (swAsset && paintAsset(ctx, swAsset, x, baseY - 12, sw.width, 14, time)) continue;
-    // Switch base & button plate
-    box(ctx, '#241a2e', x - 3, baseY - 4, sw.width + 6, 6);
-    const lift = sw.pressed ? 2 : 9;
     const pulse = sw.pressed ? 0 : Math.sin(time * 9) * 1.6;
-    box(ctx, '#181020', x - 1, baseY - lift - 2, sw.width + 2, lift + 2);
-    box(ctx, sw.pressed ? pressedColor : activeColor, x, baseY - lift, sw.width, lift - 1);
+    // Formal sprite hook for floor switch (falls back to compressed base if pressed variant is omitted)
+    const hasPressed = sw.pressed && Boolean(resolveTrapAsset('switch', 'pressed'));
+    const swAsset = resolveTrapAsset('switch', sw.pressed ? 'pressed' : 'base', 'base');
+    const drewSw = Boolean(
+      swAsset &&
+      paintAsset(ctx, swAsset, x + sw.width / 2, baseY + 2, sw.width * VISUAL_SCALE.traps.floor.switchW, VISUAL_SCALE.traps.floor.switchH, time, {
+        anchorX: 0.5,
+        anchorY: 1,
+        scaleY: sw.pressed && !hasPressed ? 0.52 : 1,
+      }),
+    );
+    if (!drewSw) {
+      // Switch base & button plate
+      box(ctx, '#241a2e', x - 3, baseY - 4, sw.width + 6, 6);
+      const lift = sw.pressed ? 2 : 9;
+      box(ctx, '#181020', x - 1, baseY - lift - 2, sw.width + 2, lift + 2);
+      box(ctx, sw.pressed ? pressedColor : activeColor, x, baseY - lift, sw.width, lift - 1);
+    }
     if (!sw.pressed) {
       const mid = x + sw.width / 2;
       // Matching diamond rune badge above switch
@@ -637,19 +752,27 @@ function drawDominoes(ctx, dominoes, camera, tick) {
 
     const alpha = dom.state === 'fallen' ? 0.45 : 1;
     ctx.globalAlpha = alpha;
-    const domAsset = resolveTrapAsset('domino', dom.state === 'falling' ? 'falling' : 'base');
-    if (domAsset && paintAsset(ctx, domAsset, 0, 0, dom.width, dom.height, tick / PHYSICS.hz, { anchorX: 0.5, anchorY: 1 })) {
-      ctx.restore();
-      continue;
+    const domW = dom.width * VISUAL_SCALE.traps.large.dominoW;
+    const domH = dom.height * VISUAL_SCALE.traps.large.dominoH;
+    const domAsset = resolveTrapAsset('domino', dom.state === 'falling' ? 'falling' : 'base', 'base');
+    if (domAsset) {
+      if (dom.state === 'falling') {
+        ctx.shadowColor = 'rgba(255, 224, 120, 0.72)';
+        ctx.shadowBlur = 10;
+      }
+      if (paintAsset(ctx, domAsset, 0, 0, domW, domH, tick / PHYSICS.hz, { anchorX: 0.5, anchorY: 1 })) {
+        ctx.restore();
+        continue;
+      }
     }
-    const hw = dom.width / 2;
+    const hw = domW / 2;
     // Carved stone pillar
-    box(ctx, '#1b1320', -hw - 1.5, -dom.height - 1.5, dom.width + 3, dom.height + 2);
-    box(ctx, dom.state === 'falling' ? '#e3a668' : '#9c8a82', -hw, -dom.height, dom.width, dom.height);
-    box(ctx, dom.state === 'falling' ? '#ffe099' : '#d6c3b0', -hw + 3, -dom.height + 3, dom.width - 6, dom.height - 8);
+    box(ctx, '#1b1320', -hw - 1.5, -domH - 1.5, domW + 3, domH + 2);
+    box(ctx, dom.state === 'falling' ? '#e3a668' : '#9c8a82', -hw, -domH, domW, domH);
+    box(ctx, dom.state === 'falling' ? '#ffe099' : '#d6c3b0', -hw + 3, -domH + 3, domW - 6, domH - 8);
     // Decorative stone bands
-    for (let y = -dom.height + 16; y < -10; y += 22) {
-      box(ctx, '#5c4b52', -hw + 2, y, dom.width - 4, 3);
+    for (let y = -domH + 16; y < -10; y += 22) {
+      box(ctx, '#5c4b52', -hw + 2, y, domW - 4, 3);
     }
     // Lean-direction chevron when standing
     if (dom.state === 'standing') {
@@ -708,8 +831,9 @@ function drawBarrels(ctx, barrels, camera, tick, time) {
     }
     ctx.save();
     ctx.translate(cx + jitter, cy);
-    ctx.scale(bulge, 2 - bulge * 0.96);
-    const kegAsset = resolveTrapAsset('barrelBomb', b.state === 'fuse' ? 'fuse' : 'base');
+    const kegScale = VISUAL_SCALE.traps.large.barrelBomb;
+    ctx.scale(bulge * kegScale, (2 - bulge * 0.96) * kegScale);
+    const kegAsset = resolveTrapAsset('barrelBomb', b.state === 'fuse' ? 'fuse' : 'base', 'base');
     if (kegAsset && paintAsset(ctx, kegAsset, 0, 0, b.width, b.height, time, { anchorX: 0.5, anchorY: 0.5 })) {
       ctx.restore();
       continue;
@@ -749,24 +873,34 @@ function drawCollapsible(ctx, col, camera, tick) {
       ? ['#7f5036', '#d69963', '#2e1a12']
       : ['#6b5a55', '#d6b28a', '#241c24'];
 
-  box(ctx, palette[2], x, top + 14, w, 10);
-  box(ctx, palette[0], x, top, w, 16);
-  box(ctx, palette[1], x, top, w, 4);
+  const colStyle = col.style || 'stone';
+  const isCracking = col.state === 'cracking';
+  const hasCrackedSprite = isCracking && Boolean(resolveTerrainAsset('collapsibles', colStyle, 'cracked', null));
+  const colAsset = resolveTerrainAsset('collapsibles', colStyle, isCracking ? 'cracked' : 'base', 'base');
+  const drewCol = Boolean(colAsset && paintThreeSlice(ctx, colAsset, x, top, w, 24, tick / PHYSICS.hz));
 
-  const segs = Math.max(3, Math.round(w / 24));
-  const sw = w / segs;
-  ctx.strokeStyle = col.state === 'cracking' ? '#ffdd77' : '#18111c';
-  ctx.lineWidth = col.state === 'cracking' ? 2.2 : 1.5;
-  for (let i = 1; i < segs; i++) {
-    const sx = x + i * sw;
-    ctx.beginPath();
-    ctx.moveTo(sx, top);
-    ctx.lineTo(sx - 3, top + 8);
-    ctx.lineTo(sx + 2, top + 16);
-    ctx.stroke();
+  if (!drewCol) {
+    box(ctx, palette[2], x, top + 14, w, 10);
+    box(ctx, palette[0], x, top, w, 16);
+    box(ctx, palette[1], x, top, w, 4);
   }
 
-  if (col.state === 'cracking') {
+  if (!drewCol || (isCracking && !hasCrackedSprite)) {
+    const segs = Math.max(3, Math.round(w / 24));
+    const sw = w / segs;
+    ctx.strokeStyle = isCracking ? '#ffdd77' : '#18111c';
+    ctx.lineWidth = isCracking ? 2.2 : 1.5;
+    for (let i = 1; i < segs; i++) {
+      const sx = x + i * sw;
+      ctx.beginPath();
+      ctx.moveTo(sx, top);
+      ctx.lineTo(sx - 3, top + 8);
+      ctx.lineTo(sx + 2, top + 16);
+      ctx.stroke();
+    }
+  }
+
+  if (isCracking) {
     const remain = Math.max(0, (col.collapseTick - tick) / Math.max(1, col.delayTicks));
     box(ctx, '#ff6d59', x, top + 16, w * (1 - remain), 4);
     for (let i = 0; i < 4; i++) {
@@ -791,35 +925,56 @@ function drawSpring(ctx, sp, camera, tick, flashTick) {
   const x = sp.x - camera;
   const base = F - (sp.level ?? 0);
   const age = flashTick !== undefined ? tick - flashTick : 999;
-  const stretch = age < 18 ? Math.sin((age / 18) * Math.PI) * 14 : 0;
+  const isExtended = age < 18;
+  const stretch = isExtended ? Math.sin((age / 18) * Math.PI) * 14 : 0;
   const h = 11 + stretch;
 
-  box(ctx, '#2a1c36', x, base - 5, sp.width, 6);
-  ctx.strokeStyle = '#d6b6ff';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(x + 5, base - 4);
-  ctx.lineTo(x + sp.width - 5, base - 4 - h * 0.45);
-  ctx.lineTo(x + 5, base - 4 - h * 0.85);
-  ctx.stroke();
-  box(ctx, '#1a0f24', x - 2, base - h - 7, sp.width + 4, 8);
-  box(ctx, age < 18 ? '#fff2aa' : '#9c6bff', x - 1, base - h - 6, sp.width + 2, 6);
+  const spScaleW = VISUAL_SCALE.traps.floor.springW;
+  const spScaleH = VISUAL_SCALE.traps.floor.springH;
+  const hasExtendedSprite = isExtended && Boolean(resolveTrapAsset('spring', 'extended'));
+  const spAsset = resolveTrapAsset('spring', isExtended ? 'extended' : 'base', 'base');
+  const drewSpring = Boolean(
+    spAsset &&
+    paintAsset(ctx, spAsset, x + sp.width / 2, base, sp.width * spScaleW, (hasExtendedSprite ? Math.max(24, h + 12) : 22) * spScaleH, tick / PHYSICS.hz, {
+      anchorX: 0.5,
+      anchorY: 1,
+      scaleX: isExtended && !hasExtendedSprite ? 1 - (stretch / 18) * 0.16 : 1,
+      scaleY: isExtended && !hasExtendedSprite ? 1 + (stretch / 18) * 0.55 : 1,
+    }),
+  );
+
+  if (!drewSpring) {
+    box(ctx, '#2a1c36', x, base - 5, sp.width, 6);
+    ctx.strokeStyle = '#d6b6ff';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x + 5, base - 4);
+    ctx.lineTo(x + sp.width - 5, base - 4 - h * 0.45);
+    ctx.lineTo(x + 5, base - 4 - h * 0.85);
+    ctx.stroke();
+    box(ctx, '#1a0f24', x - 2, base - h - 7, sp.width + 4, 8);
+    box(ctx, isExtended ? '#fff2aa' : '#9c6bff', x - 1, base - h - 6, sp.width + 2, 6);
+  }
   const mid = x + sp.width / 2;
   polygon(ctx, '#fff6cc', [[mid - 6, base - h - 10], [mid, base - h - 17], [mid + 6, base - h - 10]]);
 }
 
-function drawSpawnerDecor(ctx, stage, camera) {
+function drawSpawnerDecor(ctx, stage, camera, time = 0) {
+  const decorScale = VISUAL_SCALE.traps.large.spawnerDecor;
   for (const sp of stage.spawners ?? []) {
     if (!sp.sourceLook) continue;
     const sx = sp.originX - camera;
     if (sx < -60 || sx > W + 60) continue;
     const sy = F - sp.y;
+    const decorAsset = resolveSpawnerDecorAsset(sp.sourceLook);
     if (sp.sourceLook === 'cannon') {
+      if (decorAsset && paintAsset(ctx, decorAsset, sx + 4, sy + 2, Math.round(48 * decorScale), Math.round(36 * decorScale), time, { anchorX: 0.5, anchorY: 1 })) continue;
       box(ctx, '#4f3224', sx - 8, sy - 10, 32, 12);
       box(ctx, '#2d2d3a', sx - 12, sy - 24, 34, 16);
       circle(ctx, '#14111a', sx - 12, sy - 16, 7, '#6d7084', 2);
       circle(ctx, '#7d5034', sx + 4, sy - 4, 8, '#1a0e12', 2);
     } else if (sp.sourceLook === 'statueMouth') {
+      if (decorAsset && paintAsset(ctx, decorAsset, sx + 11, sy - 19, Math.round(40 * decorScale), Math.round(48 * decorScale), time, { anchorX: 0.5, anchorY: 0.5 })) continue;
       box(ctx, '#6e605b', sx - 6, sy - 42, 34, 46);
       box(ctx, '#998982', sx - 2, sy - 38, 26, 38);
       box(ctx, '#26141d', sx - 6, sy - 22, 14, 14);
@@ -970,9 +1125,58 @@ function drawSpawnerTelegraphs(ctx, stage, run, camera, tick, time) {
 }
 
 function drawProjectileShape(ctx, p, x, y, w, h, time) {
-  const cx = x + w / 2;
-  const cy = y + h / 2;
-  if (paintAsset(ctx, assets.traps[p.style], x, y, w, h, time)) return;
+  const projAsset = resolveTrapAsset(p.style, 'base');
+  const rect = getProjectileDrawBox(p, x, y, w, h, projAsset);
+  const cx = rect.cx;
+  const cy = rect.cy;
+  if (projAsset) {
+    let rot = 0;
+    let drawW = rect.drawW;
+    let drawH = rect.drawH;
+    if (ROTATING_PROJECTILES.has(p.style)) {
+      rot = p.style === 'axe'
+        ? (p.angle || -time * 13)
+        : p.style === 'boomerang'
+          ? (p.angle || -time * 16)
+          : (p.angle ?? 0);
+      if ((p.style === 'axe' || p.style === 'boomerang') && projAsset.width === undefined && projAsset.height === undefined) {
+        const img = getLoadedImage(projAsset.src);
+        if (img) {
+          const frames = Math.max(1, projAsset.frames ?? 1);
+          const aspect = (img.naturalWidth / frames) / Math.max(1, img.naturalHeight);
+          if (Math.abs(aspect - 1) < 0.16) {
+            const side = Math.max(drawW, drawH);
+            drawW = side;
+            drawH = side;
+          }
+        }
+      }
+    } else if (p.motion === 'drop' && (p.style === 'arrow' || p.style === 'arrowRain' || p.style === 'poisonArrow')) {
+      rot = -Math.PI / 2;
+      drawW = rect.drawH;
+      drawH = rect.drawW;
+    }
+    ctx.save();
+    // Crisp dark rim shadow so fast arrows/boulders stay readable against rich tomb masonry
+    ctx.shadowColor = 'rgba(10, 6, 18, 0.72)';
+    ctx.shadowBlur = 5;
+    const drew = paintAsset(ctx, projAsset, cx, cy, drawW, drawH, time, { anchorX: 0.5, anchorY: 0.5, rotation: rot });
+    ctx.restore();
+    if (drew) {
+      // Subtle bright tip highlight on slender horizontal projectiles for instant direction/height read
+      if (SLENDER_PROJECTILES.has(p.style) && p.motion !== 'drop') {
+        const isHigh = (p.y ?? 0) >= 46;
+        circle(ctx, isHigh ? 'rgba(176, 242, 255, 0.72)' : 'rgba(255, 232, 168, 0.78)', cx - drawW * 0.44, cy, 2.5);
+      }
+      return;
+    }
+  }
+
+  // Apply matching Ver.8.0 visual scale to procedural projectile artwork as well
+  x = rect.drawX;
+  y = rect.drawY;
+  w = rect.drawW;
+  h = rect.drawH;
 
   ctx.save();
   switch (p.style) {
@@ -1208,29 +1412,42 @@ function drawProjectiles(ctx, stage, run, camera, time) {
     }
     if (x + p.width < -60 || x > W + 60) continue;
 
-    // Motion streak / afterimage trail for crisp high-speed readability (dark navy rim for snow/ice contrast!)
+    // Motion streak / afterimage trail for crisp high-speed & height readability (Sec. 9)
     const speedMag = Math.hypot(p.vx || 0, p.vy || 0);
     if (speedMag > 140) {
       const nx = (p.vx || 0) / speedMag;
       const ny = -(p.vy || 0) / speedMag;
       const cx = x + p.width / 2;
       const cy = y + p.height / 2;
+      const isSlender = SLENDER_PROJECTILES.has(p.style) && p.motion !== 'drop';
+      const isOverheadProj = isSlender && (p.y ?? 0) >= 46;
+      const trailLen = Math.min(isSlender ? 64 : 52, speedMag * (isSlender ? 0.13 : 0.105));
       ctx.save();
       ctx.strokeStyle = p.style === 'snowball' || p.style === 'icicle'
-        ? 'rgba(12, 24, 48, 0.56)'
+        ? 'rgba(12, 24, 48, 0.60)'
         : p.style === 'fireball' || p.style === 'lavaBall' || p.style === 'ember'
-          ? 'rgba(255, 168, 76, 0.48)'
+          ? 'rgba(255, 168, 76, 0.52)'
           : p.style === 'poisonArrow'
-            ? 'rgba(130, 245, 130, 0.44)'
+            ? (isOverheadProj ? 'rgba(124, 240, 224, 0.54)' : 'rgba(130, 245, 130, 0.56)')
             : p.style === 'boomerang'
-              ? 'rgba(255, 224, 110, 0.52)'
-              : 'rgba(255, 244, 218, 0.36)';
-      ctx.lineWidth = Math.min(9, Math.max(2.8, p.height * 0.30));
+              ? 'rgba(255, 224, 110, 0.56)'
+              : isSlender
+                ? (isOverheadProj ? 'rgba(128, 228, 255, 0.58)' : 'rgba(255, 162, 102, 0.62)')
+                : 'rgba(255, 244, 218, 0.40)';
+      ctx.lineWidth = Math.min(10, Math.max(isSlender ? 4.2 : 3.2, p.height * 0.34));
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(cx - nx * 6, cy - ny * 6);
-      ctx.lineTo(cx - nx * Math.min(48, speedMag * 0.10), cy - ny * Math.min(48, speedMag * 0.10));
+      ctx.moveTo(cx - nx * 5, cy - ny * 5);
+      ctx.lineTo(cx - nx * trailLen, cy - ny * trailLen);
       ctx.stroke();
+      if (isSlender) {
+        ctx.strokeStyle = isOverheadProj ? 'rgba(220, 250, 255, 0.72)' : 'rgba(255, 242, 198, 0.76)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(cx - nx * 4, cy - ny * 4);
+        ctx.lineTo(cx - nx * (trailLen * 0.68), cy - ny * (trailLen * 0.68));
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -1239,9 +1456,10 @@ function drawProjectiles(ctx, stage, run, camera, time) {
       if (g) {
         const alt = Math.max(0, p.y - g.level);
         const factor = Math.max(0.28, 1 - alt / 160);
-        ctx.fillStyle = `rgba(10, 6, 16, ${0.5 * factor})`;
+        const rollScale = VISUAL_SCALE.projectiles.rolling;
+        ctx.fillStyle = `rgba(10, 6, 16, ${0.54 * factor})`;
         ctx.beginPath();
-        ctx.ellipse(x + p.width / 2, F - g.level + 1, (p.width * 0.45) * factor, 4 * factor, 0, 0, Math.PI * 2);
+        ctx.ellipse(x + p.width / 2, F - g.level + 1.5, (p.width * 0.48 * rollScale) * factor, 4.6 * factor, 0, 0, Math.PI * 2);
         ctx.fill();
       }
       // Subtle short next-bounce target ring while descending
@@ -1324,6 +1542,10 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
   const heroX = run?.hero?.x;
 
   // 1. Pits (high-contrast cliff curb + physically accurate takeoff span chevrons so ST1 final pit never blends into exit!)
+  const resolvePitCap = pit => {
+    const pitMat = pit.kind === 'deck' || stage.theme === 'wreck' ? 'wood' : stage.theme === 'ice' ? 'ice' : 'stone';
+    return resolveTerrainAsset('pitCaps', stage.theme) || resolveTerrainAsset('pitCaps', pitMat);
+  };
   for (const pit of stage.pits) {
     if (pit.end < camera - 20 || pit.x > camera + W + 20) continue;
     const x = pit.x - camera;
@@ -1332,13 +1554,16 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
     chasm.addColorStop(0, '#05040a');
     chasm.addColorStop(1, '#120a18');
     box(ctx, chasm, x, F, w, H - F);
-    // Bold high-contrast alternating hazard curb on both chasm lips
-    box(ctx, '#140c1a', x - 9, F - 5, 10, 20);
-    box(ctx, '#ffcf7d', x - 7, F - 4, 7, 16);
-    box(ctx, '#ff6852', x - 8, F - 5, 8, 5);
-    box(ctx, '#140c1a', x + w - 1, F - 5, 10, 20);
-    box(ctx, '#ffcf7d', x + w, F - 4, 7, 16);
-    box(ctx, '#ff6852', x + w, F - 5, 8, 5);
+    const hasPitCap = Boolean(resolvePitCap(pit));
+    if (!hasPitCap) {
+      // Bold high-contrast alternating hazard curb on both chasm lips
+      box(ctx, '#140c1a', x - 9, F - 5, 10, 20);
+      box(ctx, '#ffcf7d', x - 7, F - 4, 7, 16);
+      box(ctx, '#ff6852', x - 8, F - 5, 8, 5);
+      box(ctx, '#140c1a', x + w - 1, F - 5, 10, 20);
+      box(ctx, '#ffcf7d', x + w, F - 4, 7, 16);
+      box(ctx, '#ff6852', x + w, F - 5, 8, 5);
+    }
     // Crisp downward chasm warning chevron inside pit mouth
     const mid = x + w / 2;
     polygon(ctx, 'rgba(255, 128, 96, 0.72)', [[mid - 8, F + 7], [mid + 8, F + 7], [mid, F + 18]], '#160a14', 1.4);
@@ -1365,12 +1590,16 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
     }
   }
 
-  // 2. Solid Land
+  // 2. Solid Land (formal horizontally-tiled ground strip OR procedural stone masonry)
+  const groundAsset = resolveTerrainAsset('ground', stage.theme);
   for (const p of stage.land) {
     if (p.end < camera || p.x > camera + W) continue;
     const x = Math.max(-5, p.x - camera);
     const end = Math.min(W + 5, p.end - camera);
     const top = F - p.level;
+    if (groundAsset && paintTiledStrip(ctx, groundAsset, x, top, end - x, H - top, x + camera, time, { tileHeight: H - F, repeatY: true })) {
+      continue;
+    }
     box(ctx, base, x, top, end - x, H - top);
     box(ctx, stone, x, top + 4, end - x, 18);
     box(ctx, stage.theme === 'ice' ? '#e1faff' : gold, x, top, end - x, stage.theme === 'ice' ? 4 : 2);
@@ -1382,6 +1611,17 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
     }
   }
 
+  // 2a. Formal Pit Cliff Edge Caps (drawn cleanly over tiled ground borders)
+  for (const pit of stage.pits) {
+    if (pit.end < camera - 48 || pit.x > camera + W + 48) continue;
+    const capAsset = resolvePitCap(pit);
+    if (!capAsset) continue;
+    const x = pit.x - camera;
+    const w = pit.end - pit.x;
+    paintAsset(ctx, capAsset, x, F, 32, H - F, time, { anchorX: 1, anchorY: 0 });
+    paintAsset(ctx, capAsset, x + w, F, 32, H - F, time, { anchorX: 1, anchorY: 0, flipX: true });
+  }
+
   // 2b. Surface & Air Zones (Quicksand, Conveyor, Slippery Ice, Wind)
   drawZones(ctx, stage, camera, time);
 
@@ -1389,7 +1629,7 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
   for (const col of run?.collapsibles ?? stage.collapsibles ?? []) {
     drawCollapsible(ctx, col, camera, tick);
   }
-  drawSeesaws(ctx, run?.seesaws ?? stage.seesaws ?? [], camera);
+  drawSeesaws(ctx, run?.seesaws ?? stage.seesaws ?? [], camera, time);
 
   // 4. Switches, Springs, Geysers, Dominoes, Explosive Barrels
   drawSwitches(ctx, run?.switches ?? stage.switches ?? [], stage, run, camera, time);
@@ -1399,7 +1639,7 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
   drawGeysers(ctx, stage.geysers ?? [], camera, tick, time);
   drawDominoes(ctx, run?.dominoes ?? stage.dominoes ?? [], camera, tick);
   drawBarrels(ctx, run?.barrels ?? stage.barrels ?? [], camera, tick, time);
-  drawSpawnerDecor(ctx, stage, camera);
+  drawSpawnerDecor(ctx, stage, camera, time);
 
   // 5. Static, Periodic, Rotating & Creature Hazards
   for (const trap of stage.hazards) {
@@ -1451,11 +1691,13 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(rObj.spin);
+      const gearScale = VISUAL_SCALE.traps.large.gear;
       const gearAsset = resolveTrapAsset('gear', 'base');
-      if (gearAsset && paintAsset(ctx, gearAsset, 0, 0, rObj.width, rObj.width, time, { anchorX: 0.5, anchorY: 0.5 })) {
+      if (gearAsset && paintAsset(ctx, gearAsset, 0, 0, rObj.width * gearScale, rObj.width * gearScale, time, { anchorX: 0.5, anchorY: 0.5 })) {
         ctx.restore();
         continue;
       }
+      ctx.scale(gearScale, gearScale);
       const pts = [];
       for (let j = 0; j < 20; j++) {
         const a = (j * Math.PI) / 10;
@@ -1473,6 +1715,8 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
     if (trap.kind === 'press') {
       const x = trap.x - camera;
       const w = trap.width;
+      const wDraw = w * VISUAL_SCALE.traps.large.press;
+      const xDraw = x + (w - wDraw) / 2;
       const topY = F - st.ceilTop;
       const botY = F - st.curY;
       const h = Math.max(12, botY - topY);
@@ -1484,10 +1728,35 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
       ctx.strokeRect(x + 2, botY, w - 4, Math.max(0, F - botY));
       ctx.setLineDash([]);
 
-      box(ctx, '#1a121d', x + jitter - 2, topY, w + 4, h + 2);
-      box(ctx, '#6c5a61', x + jitter, topY, w, h);
-      box(ctx, '#99827e', x + jitter + 4, topY, w - 8, h - 10);
-      box(ctx, warning ? '#ffd670' : '#d69766', x + jitter, botY - 10, w, 10);
+      const pressHead = resolveTrapAsset('press', 'head');
+      const pressShaft = resolveTrapAsset('press', 'shaft');
+      const pressCombined = resolveTrapAsset('press', warning ? 'warning' : 'base', 'base');
+      let drewPress = false;
+      if (pressHead) {
+        const headH = pressHead.height ?? Math.min(h, Math.round(wDraw * 0.85));
+        const shaftH = Math.max(0, h - headH);
+        if (shaftH > 0) {
+          if (!pressShaft || !paintVerticalTiled(ctx, pressShaft, xDraw + jitter, topY, wDraw, shaftH, true, time)) {
+            box(ctx, '#1a121d', xDraw + jitter - 2, topY, wDraw + 4, shaftH + 2);
+            box(ctx, '#6c5a61', xDraw + jitter, topY, wDraw, shaftH);
+            box(ctx, '#99827e', xDraw + jitter + 4, topY, wDraw - 8, shaftH);
+          }
+        }
+        drewPress = paintAsset(ctx, pressHead, x + w / 2 + jitter, botY, wDraw, headH, time, { anchorX: 0.5, anchorY: 1 });
+      } else if (pressCombined) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(xDraw + jitter - 8, topY, wDraw + 16, h);
+        ctx.clip();
+        drewPress = paintAsset(ctx, pressCombined, x + w / 2 + jitter, botY, wDraw, Math.max(h, st.ceilTop), time, { anchorX: 0.5, anchorY: 1 });
+        ctx.restore();
+      }
+      if (!drewPress) {
+        box(ctx, '#1a121d', xDraw + jitter - 2, topY, wDraw + 4, h + 2);
+        box(ctx, '#6c5a61', xDraw + jitter, topY, wDraw, h);
+        box(ctx, '#99827e', xDraw + jitter + 4, topY, wDraw - 8, h - 10);
+        box(ctx, warning ? '#ffd670' : '#d69766', xDraw + jitter, botY - 10, wDraw, 10);
+      }
       if (warning) box(ctx, '#ffe48f', x, F - 5, w * st.progress, 4);
       continue;
     }
@@ -1518,6 +1787,18 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
 
       ctx.translate(cx, cy);
       ctx.rotate(-st.angle);
+      const pStyle = trap.style || 'axe';
+      const pendScale = VISUAL_SCALE.traps.large.pendulum;
+      const pendAsset =
+        resolveTrapAsset('pendulum', pStyle, 'base') ||
+        (pStyle === 'hammer' ? (resolveTrapAsset('pendulum:hammer', 'base') || resolveTrapAsset('hammer', 'base')) : null);
+      const headW = (trap.headW ?? (pStyle === 'hammer' ? 44 : 38)) * pendScale;
+      const headH = (trap.headH ?? (pStyle === 'hammer' ? 28 : 26)) * pendScale;
+      if (pendAsset && paintAsset(ctx, pendAsset, 0, 0, headW, headH, time, { anchorX: 0.5, anchorY: 0.5 })) {
+        ctx.restore();
+        continue;
+      }
+      ctx.scale(pendScale, pendScale);
       if (trap.style === 'hammer') {
         box(ctx, '#18101c', -22, -14, 44, 28);
         box(ctx, '#7f879c', -20, -12, 40, 24);
@@ -1568,13 +1849,25 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
         ctx.restore();
       }
 
+      const creatureScale = VISUAL_SCALE.traps.creature;
       if (trap.kind === 'mimic') {
-        const mimicAsset = resolveTrapAsset('mimic', active ? 'open' : warning ? 'warning' : 'base');
-        if (mimicAsset && paintAsset(ctx, mimicAsset, cx + jitter, baseY, w, active ? 46 : 30, time, { anchorX: 0.5, anchorY: 1 })) {
+        const mimicAsset = resolveTrapAsset('mimic', active ? 'open' : warning ? 'warning' : 'base', 'base');
+        const mf = VISUAL_SCALE.traps.mimicFrame;
+        // Unified frame size for closed & open 160x192 mimic artwork (zero base-chest size jump!)
+        const warnChatter = warning ? Math.sin(time * 34) * 0.055 : 0;
+        const openPop = active ? Math.sin(Math.min(1, st.ext) * Math.PI) * 0.08 : 0;
+        if (mimicAsset && paintAsset(ctx, mimicAsset, cx + jitter, baseY + mf.offsetY, w * mf.w, mf.h, time, {
+          anchorX: 0.5,
+          anchorY: 1,
+          scaleX: 1 + warnChatter + openPop * 0.7,
+          scaleY: 1 - warnChatter * 0.8 + openPop,
+        })) {
+          if (warning) box(ctx, '#ffdf78', x, baseY - 4, w * st.progress, 4);
           continue;
         }
         ctx.save();
         ctx.translate(cx + jitter, baseY);
+        ctx.scale(creatureScale, creatureScale);
         // Comic chatter lid anticipation during warning
         const chatter = warning ? Math.abs(Math.sin(time * 34)) * 4.2 : 0;
         // Chest lower body
@@ -1614,10 +1907,13 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
         ctx.stroke();
         if (warning) {
           box(ctx, '#ffdf78', x, baseY - 16 - moundLift, w * st.progress, 4);
-          // Peeking serpent crown & glowing eyes + flying dirt clods
-          circle(ctx, '#8be063', cx + jitter, baseY - 12 - moundLift * 0.7, 7.5, '#142414', 1.8);
-          circle(ctx, '#ffe852', cx + jitter - 3, baseY - 14 - moundLift * 0.7, 2.2);
-          circle(ctx, '#ffe852', cx + jitter + 3, baseY - 14 - moundLift * 0.7, 2.2);
+          const snakeWarn = resolveTrapAsset('snake', 'warning');
+          if (!snakeWarn || !paintAsset(ctx, snakeWarn, cx + jitter, baseY - 6 - moundLift * 0.5, w * 0.85, 22, time, { anchorX: 0.5, anchorY: 1 })) {
+            // Peeking serpent crown & glowing eyes
+            circle(ctx, '#8be063', cx + jitter, baseY - 12 - moundLift * 0.7, 7.5, '#142414', 1.8);
+            circle(ctx, '#ffe852', cx + jitter - 3, baseY - 14 - moundLift * 0.7, 2.2);
+            circle(ctx, '#ffe852', cx + jitter + 3, baseY - 14 - moundLift * 0.7, 2.2);
+          }
           for (let d = 0; d < 4; d++) {
             const dx = cx + (d - 1.5) * 11 + Math.sin(tick * 0.7 + d * 2) * 3;
             const dy = baseY - 6 - ((tick * 2 + d * 7) % 22);
@@ -1625,6 +1921,18 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
           }
         }
         if (active) {
+          const snakeAsset = resolveTrapAsset('snake', 'base');
+          if (snakeAsset) {
+            const sw = w * creatureScale;
+            const sh = maxReach * (1 + (creatureScale - 1) * 0.7);
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(x - sw, baseY - sh - 24, sw * 3, sh + 24);
+            ctx.clip();
+            const drewSnake = paintAsset(ctx, snakeAsset, cx + jitter, baseY + Math.max(0, sh - h * (sh / maxReach)), sw, sh, time, { anchorX: 0.5, anchorY: 1 });
+            ctx.restore();
+            if (drewSnake) continue;
+          }
           ctx.save();
           ctx.strokeStyle = '#142616';
           ctx.lineWidth = 14;
@@ -1672,10 +1980,13 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
         ctx.stroke();
         if (warning) {
           box(ctx, '#ff9eff', x, baseY - 12, w * st.progress, 4);
-          // Skeletal fingertips clawing out of the fissure before full strike!
-          const peek = 4 + st.progress * 11;
-          for (const fx of [-9, -3, 3, 9]) {
-            polygon(ctx, '#f5ebff', [[cx + fx + jitter - 2, baseY - 3], [cx + fx + jitter + 2, baseY - 3], [cx + fx + jitter, baseY - 3 - peek]], '#1b0f1f', 1.5);
+          const handWarn = resolveTrapAsset('hand', 'warning');
+          if (!handWarn || !paintAsset(ctx, handWarn, cx + jitter, baseY - 2, w * 0.9, 18 + st.progress * 8, time, { anchorX: 0.5, anchorY: 1 })) {
+            // Skeletal fingertips clawing out of the fissure before full strike!
+            const peek = 4 + st.progress * 11;
+            for (const fx of [-9, -3, 3, 9]) {
+              polygon(ctx, '#f5ebff', [[cx + fx + jitter - 2, baseY - 3], [cx + fx + jitter + 2, baseY - 3], [cx + fx + jitter, baseY - 3 - peek]], '#1b0f1f', 1.5);
+            }
           }
           // Rising underworld sparks & dust
           for (let s = 0; s < 4; s++) {
@@ -1685,25 +1996,52 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
           }
         }
         if (active) {
+          const handAsset = resolveTrapAsset('hand', 'base');
+          if (handAsset) {
+            const hw = w * creatureScale;
+            const hh = maxReach * (1 + (creatureScale - 1) * 0.7);
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(x - hw, baseY - hh - 24, hw * 3, hh + 24);
+            ctx.clip();
+            const drewHand = paintAsset(ctx, handAsset, cx + jitter, baseY + Math.max(0, hh - h * (hh / maxReach)), hw, hh, time, { anchorX: 0.5, anchorY: 1 });
+            ctx.restore();
+            if (drewHand) continue;
+          }
           // Skeletal forearm & grasping hand
-          box(ctx, '#1b0f1f', cx - 7, baseY - h + 18, 14, Math.max(4, h - 18));
-          box(ctx, '#dcd1e8', cx - 5, baseY - h + 18, 10, Math.max(4, h - 18));
+          box(ctx, '#1b0f1f', cx - 8.5, baseY - h + 18, 17, Math.max(4, h - 18));
+          box(ctx, '#dcd1e8', cx - 6, baseY - h + 18, 12, Math.max(4, h - 18));
           const hy = baseY - h + 18;
-          circle(ctx, '#ede4f7', cx, hy, 11, '#1b0f1f', 2);
-          for (const fx of [-10, -4, 3, 9]) {
-            polygon(ctx, '#f7f0ff', [[cx + fx - 2, hy - 4], [cx + fx + 2, hy - 4], [cx + fx * 1.15, hy - 20]], '#1b0f1f', 1.6);
+          circle(ctx, '#ede4f7', cx, hy, 13, '#1b0f1f', 2.2);
+          for (const fx of [-11, -4.5, 3.5, 10]) {
+            polygon(ctx, '#f7f0ff', [[cx + fx - 2.4, hy - 4], [cx + fx + 2.4, hy - 4], [cx + fx * 1.18, hy - 23]], '#1b0f1f', 1.6);
           }
         }
         continue;
       }
 
       // Default: Carnivorous Plant (chomp)
-      box(ctx, '#265c3b', cx - 5, baseY - h + 10, 10, Math.max(4, h - 10));
-      polygon(ctx, '#387d4c', [[x - 4, baseY], [cx, baseY - 10], [x + w + 4, baseY]], '#132418', 1.8);
+      const stemAsset = resolveTrapAsset('chomp', 'stem');
+      const stemH = Math.max(4, h - 10);
+      if (!stemAsset || !paintVerticalTiled(ctx, stemAsset, cx - 7, baseY - stemH, 14, stemH, true, time)) {
+        box(ctx, '#265c3b', cx - 6, baseY - stemH, 12, stemH);
+      }
+      polygon(ctx, '#387d4c', [[x - 5, baseY], [cx, baseY - 12], [x + w + 5, baseY]], '#132418', 1.8);
       const headY = baseY - h + 12;
       const jawOpen = st.ext;
+      const chompAsset = resolveTrapAsset('chomp', active ? 'open' : warning ? 'warning' : 'base', 'base');
+      if (chompAsset && paintAsset(ctx, chompAsset, cx + jitter, headY, w * creatureScale, Math.round(w * 1.12 * creatureScale), time, {
+        anchorX: 0.5,
+        anchorY: 0.5,
+        scaleX: 1 + jawOpen * 0.08,
+        scaleY: 1 + jawOpen * 0.08,
+      })) {
+        if (warning) box(ctx, '#ffdf78', x, baseY - 4, w * st.progress, 3.5);
+        continue;
+      }
       ctx.save();
       ctx.translate(cx + jitter, headY);
+      ctx.scale(creatureScale, creatureScale);
       circle(ctx, active ? '#cf4362' : warning ? '#e06358' : '#589e5c', 0, 0, 14 + jawOpen * 4, '#18101c', 2.2);
       if (active) {
         circle(ctx, '#471225', 0, -2, 10);
@@ -1788,7 +2126,8 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
       continue;
     }
 
-    if (active && paintAsset(ctx, assets.traps[trap.kind], x, y, w, h, time)) continue;
+    const staticAsset = resolveTrapAsset(trap.kind, 'base');
+    if (active && trap.kind !== 'pulse' && staticAsset && paintAsset(ctx, staticAsset, x + w / 2, y + h, w, h, time, { anchorX: 0.5, anchorY: 1 })) continue;
 
     if (r.kind === 'roof' || r.kind === 'spike' || r.kind === 'pulse') {
       const isRoof = r.kind === 'roof';
@@ -1816,12 +2155,17 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
       }
 
       if (!isPulse || active) {
+        const spikeH = h * VISUAL_SCALE.traps.floor.spikeH;
+        const spikeTop = isRoof ? y : y + h - spikeH;
+        if (isPulse && staticAsset && paintAsset(ctx, staticAsset, x + w / 2, y + h, w, spikeH, time, { anchorX: 0.5, anchorY: 1 })) {
+          continue;
+        }
         for (let j = 0; j < teeth; j++) {
           const a = x + (j * w) / teeth;
           const b = x + ((j + 1) * w) / teeth;
           const m = (a + b) / 2;
-          const points = isRoof ? [[a, y], [b, y], [m, y + h]] : [[a, y + h], [b, y + h], [m, y]];
-          polygon(ctx, '#f19776', points, '#1e101c', 1.4);
+          const points = isRoof ? [[a, y], [b, y], [m, y + spikeH]] : [[a, y + h], [b, y + h], [m, spikeTop]];
+          polygon(ctx, '#f19776', points, '#1e101c', 1.6);
           polygon(ctx, '#b85f59', [points[0], points[2], [(a + b) / 2, isRoof ? y : y + h]]);
         }
       }
@@ -1934,9 +2278,24 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
     }
   }
 
-  // 8. Exit Arch
+  // 8. Exit Arch (formal goal_gate sprite with pulsing glow OR procedural arch)
   const gx = stage.goal - camera;
   if (gx >= -120 && gx < W + 20) {
+    const goalAsset = resolveTerrainAsset('goal', stage.theme);
+    if (goalAsset) {
+      const openGlow = run?.remaining === 0 ? 1 : 0.48;
+      const pulse = 0.85 + 0.15 * Math.sin(time * (run?.remaining === 0 ? 9 : 4));
+      const aura = ctx.createRadialGradient(gx + 21, F - 74, 8, gx + 21, F - 74, 96 * pulse);
+      aura.addColorStop(0, `rgba(255, 232, 148, ${0.46 * openGlow})`);
+      aura.addColorStop(0.6, `rgba(255, 198, 92, ${0.18 * openGlow})`);
+      aura.addColorStop(1, 'rgba(255, 198, 92, 0)');
+      box(ctx, aura, gx - 76, F - 170, 194, 174);
+      const goalW = VISUAL_SCALE.traps.floor.goalW;
+      const goalH = VISUAL_SCALE.traps.floor.goalH;
+      if (paintAsset(ctx, goalAsset, gx + 21, F, goalW, goalH, time, { anchorX: 0.5, anchorY: 1 })) {
+        return;
+      }
+    }
     arch(ctx, gold, gx - 22, F - 150, 86, 150);
     arch(ctx, base, gx - 17, F - 143, 76, 143);
     box(ctx, gold, gx, F - 139, 3, 139);
@@ -1967,17 +2326,17 @@ function drawOpportunities(ctx, run, camera, time) {
       ctx.strokeStyle = `rgba(255, 166, 78, ${0.82 * pulse})`;
       ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(heroX, heroY - 48, 17, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.arc(heroX, heroY + VISUAL_SCALE.ui.waitArcY, 19, Math.PI * 1.15, Math.PI * 1.85);
       ctx.stroke();
-      circle(ctx, 'rgba(255, 136, 72, 0.16)', sx, sy, 15, `rgba(255, 176, 86, ${0.85 * pulse})`, 2);
+      circle(ctx, 'rgba(255, 136, 72, 0.16)', sx, sy, 16, `rgba(255, 176, 86, ${0.85 * pulse})`, 2);
       if (opp.learn === 'highArrow') {
         ctx.font = '900 13px system-ui, "Hiragino Sans", sans-serif';
         ctx.textAlign = 'center';
         ctx.lineWidth = 4;
         ctx.strokeStyle = '#1b0d14';
-        ctx.strokeText('まだ跳ぶな…', heroX, heroY - 70);
+        ctx.strokeText('まだ跳ぶな…', heroX, heroY + VISUAL_SCALE.ui.waitLabelY);
         ctx.fillStyle = '#ffd080';
-        ctx.fillText('まだ跳ぶな…', heroX, heroY - 70);
+        ctx.fillText('まだ跳ぶな…', heroX, heroY + VISUAL_SCALE.ui.waitLabelY);
       }
       ctx.restore();
       continue;
@@ -1990,7 +2349,7 @@ function drawOpportunities(ctx, run, camera, time) {
     }
 
     const tx = opp.target.x - camera;
-    const ty = F - opp.target.y - 22;
+    const ty = F - opp.target.y - 28;
     const isFinish = opp.target.hp === 1;
     ctx.globalAlpha = opp.learn ? 1 : rearDim;
 
@@ -2000,17 +2359,17 @@ function drawOpportunities(ctx, run, camera, time) {
       // Crisp dashed sightline connecting safely-passed overhead/bouncing hazard -> targeted dead enemy / group!
       const lineCol = anyFinish ? `rgba(255, 224, 108, ${0.88 * pulse})` : `rgba(128, 234, 255, ${0.78 * pulse})`;
       const boxCol = anyFinish ? `rgba(255, 212, 92, ${0.94 * pulse})` : `rgba(146, 238, 255, ${0.82 * pulse})`;
-      circle(ctx, anyFinish ? 'rgba(255, 224, 108, 0.24)' : 'rgba(128, 232, 255, 0.18)', sx, sy, 16, lineCol, 2.2);
+      circle(ctx, anyFinish ? 'rgba(255, 224, 108, 0.24)' : 'rgba(128, 232, 255, 0.18)', sx, sy, 17, lineCol, 2.2);
 
       const isBounceArc = opp.kind === 'baitProjectile' && opp.proj?.motion === 'bounce' && opp.interceptPoint;
 
       if (group) {
         // Unified multi-target bracket for piercing simultaneous sweep!
         const xs = group.map(d => d.x - camera);
-        const minX = Math.min(...xs) - 18;
-        const maxX = Math.max(...xs) + 18;
+        const minX = Math.min(...xs) - 24;
+        const maxX = Math.max(...xs) + 24;
         const midX = (minX + maxX) / 2;
-        const topY = Math.min(...group.map(d => F - d.y - 46));
+        const topY = Math.min(...group.map(d => F - d.y - 62));
         const botY = Math.max(...group.map(d => F - d.y)) + 2;
         ctx.strokeStyle = lineCol;
         ctx.lineWidth = 2.4;
@@ -2038,9 +2397,9 @@ function drawOpportunities(ctx, run, camera, time) {
         ctx.textAlign = 'center';
         ctx.lineWidth = 4;
         ctx.strokeStyle = '#140c1f';
-        ctx.strokeText(`×${group.length} 同時`, midX, topY - 8);
+        ctx.strokeText(`×${group.length} 同時`, midX, topY - 10);
         ctx.fillStyle = anyFinish ? '#ffec94' : '#a8f4ff';
-        ctx.fillText(`×${group.length} 同時`, midX, topY - 8);
+        ctx.fillText(`×${group.length} 同時`, midX, topY - 10);
       } else {
         ctx.strokeStyle = lineCol;
         ctx.lineWidth = isFinish ? 2.6 : 2.1;
@@ -2056,14 +2415,14 @@ function drawOpportunities(ctx, run, camera, time) {
           ctx.setLineDash([]);
           circle(ctx, 'rgba(255, 230, 120, 0.28)', ix, iy, 8, boxCol, 2);
         } else {
-          ctx.lineTo(tx, Math.min(ty - 24, sy));
+          ctx.lineTo(tx, Math.min(ty - 32, sy));
           ctx.lineTo(tx, ty);
           ctx.stroke();
           ctx.setLineDash([]);
         }
         ctx.strokeStyle = boxCol;
         ctx.lineWidth = isFinish ? 2.5 : 2;
-        ctx.strokeRect(tx - 16, ty - 22, 32, 42);
+        ctx.strokeRect(tx - 22, ty - 31, 44, 58);
       }
 
       // One-time Stage 1 learning hint ONLY (never answer-prompt on later stages!)
@@ -2072,22 +2431,22 @@ function drawOpportunities(ctx, run, camera, time) {
         ctx.textAlign = 'center';
         ctx.lineWidth = 4.5;
         ctx.strokeStyle = '#100c1e';
-        ctx.strokeText('今だ！跳べ！', (sx + tx) / 2, Math.min(sy, ty) - 24);
+        ctx.strokeText('今だ！跳べ！', (sx + tx) / 2, Math.min(sy, ty) - 34);
         ctx.fillStyle = '#9ef6ff';
-        ctx.fillText('今だ！跳べ！', (sx + tx) / 2, Math.min(sy, ty) - 24);
+        ctx.fillText('今だ！跳べ！', (sx + tx) / 2, Math.min(sy, ty) - 34);
       }
     } else if (opp.kind === 'switchReady') {
       ctx.strokeStyle = `rgba(84, 240, 216, ${0.78 * pulse})`;
       ctx.lineWidth = 2;
-      ctx.strokeRect(tx - 15, ty - 22, 30, 42);
+      ctx.strokeRect(tx - 21, ty - 31, 42, 58);
       if (opp.learn === 'switch') {
         ctx.font = '900 13px system-ui, "Hiragino Sans", sans-serif';
         ctx.textAlign = 'center';
         ctx.lineWidth = 4;
         ctx.strokeStyle = '#140c1f';
-        ctx.strokeText('跳ばずに踏め！', sx, sy - 34);
+        ctx.strokeText('跳ばずに踏め！', sx, sy - 36);
         ctx.fillStyle = '#7dffea';
-        ctx.fillText('跳ばずに踏め！', sx, sy - 34);
+        ctx.fillText('跳ばずに踏め！', sx, sy - 36);
       }
     }
     ctx.restore();
@@ -2122,78 +2481,86 @@ function paintActor(ctx, body, stage, camera, time, tick, deadCount, remainingCo
     }
   }
 
+  const actorScale = getActorVisualScale(body);
+
   // Hero jump-ready footing halo (grounded / buffered / forced-airborne)
   if (body.isHero && scene === 'play') {
     if (run?.jumpReady) {
       ctx.fillStyle = 'rgba(255, 232, 168, 0.24)';
       ctx.beginPath();
-      ctx.ellipse(0, 1, 14, 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 1.5, 17.5, 4.8, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 238, 178, 0.72)';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = 'rgba(255, 238, 178, 0.74)';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.ellipse(0, 1, 13, 3.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 1.5, 16.5, 4.4, 0, 0, Math.PI * 2);
       ctx.stroke();
     } else if (run?.jumpBuffered) {
-      ctx.strokeStyle = 'rgba(126, 244, 255, 0.90)';
-      ctx.lineWidth = 2.1;
+      ctx.strokeStyle = 'rgba(126, 244, 255, 0.92)';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.ellipse(0, 2, 12, 3.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 2, 15.5, 4.5, 0, 0, Math.PI * 2);
       ctx.stroke();
     } else if (run?.heroForcedAir) {
-      ctx.strokeStyle = 'rgba(196, 145, 255, 0.82)';
+      ctx.strokeStyle = 'rgba(196, 145, 255, 0.84)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(0, 4, 12, 3.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 4, 15, 4.2, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
   } else if (!body.isHero && isLastOrLow && (remainingCount <= 3 || isTargeted)) {
     const pulse = 0.44 + 0.36 * Math.sin(time * 14);
     ctx.strokeStyle = body.hp === 1 ? `rgba(255, 214, 92, ${pulse})` : `rgba(255, 198, 108, ${pulse * 0.72})`;
-    ctx.lineWidth = body.hp === 1 ? 2.2 : 1.6;
+    ctx.lineWidth = body.hp === 1 ? 2.4 : 1.7;
     ctx.beginPath();
-    ctx.ellipse(0, -20, 17, 24, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -28, 22, 31, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  // Ground contact shadow (scales subtly with altitude)
-  if (body.y >= 0 && scene !== 'title') {
-    const altScale = Math.max(0.45, 1 - Math.max(0, body.y) / 170);
-    ctx.fillStyle = `rgba(9, 6, 15, ${0.36 * altScale})`;
-    ctx.beginPath();
-    ctx.ellipse(0, 2, 13 * altScale, 3.4 * altScale, 0, 0, Math.PI * 2);
-    ctx.fill();
+  // Ground-locked contact shadow (stays on the floor as actors leap, amplifying jump height & grounding!)
+  if (body.y >= -4 && scene !== 'title') {
+    const gUnder = run ? groundAt(stage, body.x, run) : { level: 0 };
+    if (gUnder) {
+      const alt = Math.max(0, body.y - gUnder.level);
+      const shadowLocalY = (F - gUnder.level) - (y + sinkY) + 2;
+      const altScale = Math.max(0.32, 1 - alt / 135);
+      const baseRx = 16.5 * (actorScale / 1.22);
+      ctx.fillStyle = `rgba(9, 6, 15, ${(0.44 * altScale).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(0, shadowLocalY, baseRx * altScale, 4.3 * altScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // Clear zone feedback directly on affected actors
   if (body.zoneEffect === 'quicksand') {
     ctx.fillStyle = '#e5b967cc';
     ctx.beginPath();
-    ctx.ellipse(0, -3, 13, 3.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -3, 16, 4.2, 0, 0, Math.PI * 2);
     ctx.fill();
-    circle(ctx, '#ffe29c', -8 - (tick % 8), -6, 1.8);
-    circle(ctx, '#ffe29c', 9, -5 - (tick % 6), 1.5);
+    circle(ctx, '#ffe29c', -10 - (tick % 8), -6, 2.0);
+    circle(ctx, '#ffe29c', 11, -5 - (tick % 6), 1.7);
   } else if (body.zoneEffect === 'conveyor') {
     const sparkCol = body.zoneDir > 0 ? '#3ef2ff' : '#ffc145';
     ctx.strokeStyle = sparkCol;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(-10, -3); ctx.lineTo(-22, -3);
-    ctx.moveTo(-6, -8); ctx.lineTo(-16, -8);
+    ctx.moveTo(-12, -3); ctx.lineTo(-26, -3);
+    ctx.moveTo(-8, -9); ctx.lineTo(-20, -9);
     ctx.stroke();
   } else if (body.zoneEffect === 'iceSlip') {
     ctx.strokeStyle = '#d9fbffcc';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(-6, -1); ctx.lineTo(-24, -1);
-    ctx.moveTo(-10, -5); ctx.lineTo(-20, -5);
+    ctx.moveTo(-8, -1); ctx.lineTo(-28, -1);
+    ctx.moveTo(-12, -6); ctx.lineTo(-24, -6);
     ctx.stroke();
   } else if (body.zoneEffect === 'wind') {
     ctx.strokeStyle = '#d4f6ffcc';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(10, -24); ctx.lineTo(28, -24);
-    ctx.moveTo(8, -14); ctx.lineTo(22, -14);
+    ctx.moveTo(13, -30); ctx.lineTo(34, -30);
+    ctx.moveTo(10, -18); ctx.lineTo(27, -18);
     ctx.stroke();
   }
 
@@ -2206,19 +2573,31 @@ function paintActor(ctx, body, stage, camera, time, tick, deadCount, remainingCo
   const actorAsset = resolveActorAsset(body.id, pose.state);
   let drewFormal = false;
   if (actorAsset) {
-    // Optional separate secondary treasure sack sprite behind Grim
-    const sackAsset = body.isHero ? assets.actors[body.id]?.sack : null;
-    if (sackAsset?.src) {
-      paintAsset(ctx, sackAsset, -12 + pose.bagLagX, -18 + pose.bagLagY, 22, 24, time, {
-        anchorX: 0.5,
-        anchorY: 0.5,
+    // Subtle dark silhouette separation shadow so characters stand out from backgrounds & crowds
+    ctx.save();
+    ctx.shadowColor = isTargeted ? 'rgba(255, 224, 118, 0.55)' : 'rgba(8, 5, 16, 0.52)';
+    ctx.shadowBlur = isTargeted ? 8 : (deadCount >= 4 ? 5 : 4);
+    // Optional separate secondary treasure sack sprite tethered behind Grim's shoulder
+    const sackAsset = body.isHero ? normalizeEntry(assets.actors[body.id]?.sack) : null;
+    if (sackAsset) {
+      const sk = VISUAL_SCALE.sack;
+      paintAsset(ctx, sackAsset, sk.offsetX + pose.bagLagX, sk.offsetY + pose.bagLagY, sk.width, sk.height, time, {
+        anchorX: sk.anchorX,
+        anchorY: sk.anchorY,
+        pivotX: sk.pivotX,
+        pivotY: sk.pivotY,
         rotation: pose.bagTilt,
       });
     }
-    drewFormal = paintAsset(ctx, actorAsset, 0, 0, 42, 52, time, { anchorX: 0.5, anchorY: 1 });
+    const drawW = VISUAL_SCALE.actors.baseWidth * actorScale;
+    const drawH = VISUAL_SCALE.actors.baseHeight * actorScale;
+    drewFormal = paintAsset(ctx, actorAsset, 0, 0, drawW, drawH, time, { anchorX: 0.5, anchorY: 1 });
+    ctx.restore();
   }
 
   if (!drewFormal) {
+    // Apply identical Ver.8.0 visual scale to procedural fallback characters across all 8 stages!
+    ctx.scale(actorScale, actorScale);
     // Crisp running dust puffs behind boots
     if (body.grounded && scene === 'play') {
       const puff = (tick % 12) / 12;
@@ -2305,27 +2684,28 @@ function paintActor(ctx, body, stage, camera, time, tick, deadCount, remainingCo
   }
   ctx.restore();
 
-  // Dynamic overhead jump-availability chevron (upright, un-squashed!)
+  // Dynamic overhead jump-availability chevron (upright, un-squashed, cleanly above enlarged hat!)
   if (body.isHero && scene === 'play') {
+    const cy = VISUAL_SCALE.ui.heroChevronY;
     if (run?.jumpBuffered) {
-      polygon(ctx, '#7ef4ff', [[-6, -56], [6, -56], [0, -48]], '#141022', 1.6);
+      polygon(ctx, '#7ef4ff', [[-6.5, cy], [6.5, cy], [0, cy + 8.5]], '#141022', 1.7);
     } else if (run?.jumpReady) {
-      polygon(ctx, '#ffe285', [[-5.5, -55], [5.5, -55], [0, -48]], '#1c1220', 1.5);
+      polygon(ctx, '#ffe285', [[-6, cy + 1], [6, cy + 1], [0, cy + 8.5]], '#1c1220', 1.6);
     } else {
-      ctx.strokeStyle = 'rgba(220, 200, 240, 0.55)';
+      ctx.strokeStyle = 'rgba(220, 200, 240, 0.58)';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(-4.5, -54); ctx.lineTo(4.5, -54); ctx.lineTo(0, -49); ctx.closePath();
+      ctx.moveTo(-5, cy + 2); ctx.lineTo(5, cy + 2); ctx.lineTo(0, cy + 7.5); ctx.closePath();
       ctx.stroke();
     }
   }
 
   if (isHurt) {
-    ctx.globalAlpha = 0.72;
+    ctx.globalAlpha = 0.74;
     ctx.strokeStyle = '#ff5c72';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.arc(2, -22, 22, 0, Math.PI * 2);
+    ctx.arc(2, -29, 28, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.restore();
@@ -2335,20 +2715,20 @@ function paintActor(ctx, body, stage, camera, time, tick, deadCount, remainingCo
     const largePack = remainingCount >= 5;
     const crowded = deadCount >= 5;
     const emphasized = isHurt || isTargeted || remainingCount <= 2 || isFinishable;
-    const scale = isHurt ? 1.26 : remainingCount <= 2 ? 1.18 : isFinishable ? 1.12 : largePack ? 0.82 : 1.0;
-    const heartSize = (crowded ? 6.8 : 8.8) * scale;
-    const spacing = (crowded ? 9.8 : 13) * (isHurt ? 1.12 : largePack && !emphasized ? 0.86 : 1.0);
+    const scale = (isHurt ? 1.26 : remainingCount <= 2 ? 1.18 : isFinishable ? 1.12 : largePack ? 0.84 : 1.0) * VISUAL_SCALE.ui.heartScale;
+    const heartSize = (crowded ? 7.0 : 9.0) * scale;
+    const spacing = (crowded ? 10.6 : 13.8) * (isHurt ? 1.12 : largePack && !emphasized ? 0.88 : 1.0);
     const totalW = (body.maxHp - 1) * spacing;
-    const staggerY = crowded ? (deadIndex % 2 === 0 ? -9 : 3) : 0;
-    const baseY = y - (body.look === 'crown' || body.look === 'horn' ? 58 : 54) + staggerY;
+    const staggerY = crowded ? (deadIndex % 2 === 0 ? VISUAL_SCALE.ui.deadHpStaggerUp : VISUAL_SCALE.ui.deadHpStaggerDown) : 0;
+    const baseY = y - getActorHeadOffset(body) + staggerY;
     ctx.save();
-    ctx.globalAlpha = emphasized ? 1 : largePack ? 0.56 : crowded ? 0.78 : 0.92;
-    const padX = heartSize * 0.95;
-    box(ctx, emphasized ? '#240f1ee8' : '#120c18a8', x - totalW / 2 - padX, baseY - heartSize * 0.78, totalW + padX * 2, heartSize * 1.48);
+    ctx.globalAlpha = emphasized ? 1 : largePack ? 0.62 : crowded ? 0.82 : 0.94;
+    const padX = heartSize * 0.96;
+    box(ctx, emphasized ? '#240f1eec' : '#120c18b4', x - totalW / 2 - padX, baseY - heartSize * 0.80, totalW + padX * 2, heartSize * 1.52);
     if (isFinishable && (remainingCount <= 3 || isTargeted)) {
       ctx.strokeStyle = '#ffd978';
-      ctx.lineWidth = 1.4;
-      ctx.strokeRect(x - totalW / 2 - padX, baseY - heartSize * 0.78, totalW + padX * 2, heartSize * 1.48);
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x - totalW / 2 - padX, baseY - heartSize * 0.80, totalW + padX * 2, heartSize * 1.52);
     }
     for (let i = 0; i < body.maxHp; i++) {
       drawHeart(ctx, x - totalW / 2 + i * spacing, baseY, heartSize, i < body.hp);
@@ -2409,14 +2789,14 @@ function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
       const p = age / maxAge;
       const fromX = e.fromX - camera;
       const toX = e.toX - camera;
-      const yLine = F - (e.y ?? 0) - 18;
-      ctx.globalAlpha = Math.max(0, 1 - p) * (frontDangerUrgent ? 0.35 : 0.68);
-      ctx.strokeStyle = '#d5a8ff';
-      ctx.lineWidth = 2.4 * (1 - p) + 0.6;
-      ctx.setLineDash([7, 6]);
+      const yLine = F - (e.y ?? 0) - 24;
+      ctx.globalAlpha = Math.max(0, 1 - p) * (frontDangerUrgent ? 0.38 : 0.74);
+      ctx.strokeStyle = '#d9b0ff';
+      ctx.lineWidth = 2.8 * (1 - p) + 0.8;
+      ctx.setLineDash([8, 6]);
       ctx.beginPath();
       ctx.moveTo(fromX, yLine);
-      ctx.quadraticCurveTo((fromX + toX) * 0.5, yLine - 18 * Math.sin(p * Math.PI), toX, yLine);
+      ctx.quadraticCurveTo((fromX + toX) * 0.5, yLine - 24 * Math.sin(p * Math.PI), toX, yLine);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
@@ -2552,22 +2932,24 @@ function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
 
     if (e.type === 'landDust') {
       const p = age / maxAge;
+      const vs = VISUAL_SCALE.vfx.scale;
       ctx.globalAlpha = Math.max(0, 1 - p);
       for (const side of [-1, 1]) {
-        const dx = side * (6 + p * 22);
-        const dy = 16 - p * 7;
-        circle(ctx, '#f7dfb6', px + dx, py + dy, 4.2 * (1 - p * 0.6));
+        const dx = side * (8 + p * 26 * vs);
+        const dy = 16 - p * 8;
+        circle(ctx, '#f7dfb6', px + dx, py + dy, 4.8 * vs * (1 - p * 0.6));
       }
       ctx.restore();
       continue;
     }
 
     if (e.type === 'curse') {
+      const vs = VISUAL_SCALE.vfx.scale;
       ctx.globalAlpha = Math.max(0, 1 - age / 0.24);
       ctx.strokeStyle = e.color || '#cfa5ff';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.ellipse(px, py + 13, 7 + age * 62, 3 + age * 25, 0, 0, Math.PI * 2);
+      ctx.ellipse(px, py + 14, (9 + age * 72) * vs, (3.6 + age * 28) * vs, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
       continue;
@@ -2576,31 +2958,32 @@ function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
     if (e.type === 'heartBreak') {
       const alpha = Math.max(0, 1 - age / maxAge);
       ctx.globalAlpha = alpha;
-      const topY = F - e.y - 56;
-      const spread = age * 46;
-      const fall = age * age * 140;
+      const topY = F - e.y - 72;
+      const spread = age * 52;
+      const fall = age * age * 145;
       for (const side of [-1, 1]) {
         ctx.save();
-        ctx.translate(px + side * (4 + spread), topY - age * 22 + fall);
+        ctx.translate(px + side * (5 + spread), topY - age * 22 + fall);
         ctx.rotate(side * age * 5.2);
-        polygon(ctx, '#ff4d6d', [[0, -5], [side * 6, -3], [side * 4, 4], [0, 6]], '#1a0c16', 1.4);
+        polygon(ctx, '#ff4d6d', [[0, -5.8], [side * 6.8, -3.4], [side * 4.6, 4.6], [0, 6.8]], '#1a0c16', 1.5);
         ctx.restore();
       }
       // Comic impact puff + crisp starburst lines behind the struck enemy
+      const burstY = F - e.y - 26;
       ctx.strokeStyle = '#ffd1dc';
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.arc(px, py, 8 + age * 58, 0, Math.PI * 2);
+      ctx.arc(px, burstY, 10 + age * 66, 0, Math.PI * 2);
       ctx.stroke();
       for (let i = 0; i < 6; i++) {
         const a = i * (Math.PI / 3) + 0.3;
-        const r1 = 10 + age * 22;
-        const r2 = 18 + age * 46;
+        const r1 = 12 + age * 24;
+        const r2 = 22 + age * 52;
         ctx.strokeStyle = '#fff0a8';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(px + Math.cos(a) * r1, py + Math.sin(a) * r1);
-        ctx.lineTo(px + Math.cos(a) * r2, py + Math.sin(a) * r2);
+        ctx.moveTo(px + Math.cos(a) * r1, burstY + Math.sin(a) * r1);
+        ctx.lineTo(px + Math.cos(a) * r2, burstY + Math.sin(a) * r2);
         ctx.stroke();
       }
       const hitText = e.fatal && e.label ? `${e.label}で撃破！` : e.label ? `-1 ${e.label}` : '-1';
@@ -2679,15 +3062,21 @@ function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
         circle(ctx, 'rgba(60, 44, 58, 0.45)', px + dx * 0.65, py + dy * 0.65, 11 * (1 - age));
       }
 
-      ctx.translate(px + dx, py + dy);
+      ctx.translate(px + dx, py - 7 + dy);
       ctx.rotate(rot);
       ctx.scale(sx, sy);
 
+      const koScale = isHero
+        ? VISUAL_SCALE.ko.hero
+        : isLeaderActor(e.actorId)
+          ? VISUAL_SCALE.ko.leader
+          : VISUAL_SCALE.ko.dead;
       const koAsset = resolveActorAsset(isHero ? 'grim' : e.actorId, isHero ? 'death' : 'defeat');
-      if (koAsset && paintAsset(ctx, koAsset, 0, 0, 42, 48, age, { anchorX: 0.5, anchorY: 0.5 })) {
+      if (koAsset && paintAsset(ctx, koAsset, 0, 0, VISUAL_SCALE.ko.baseWidth * koScale, VISUAL_SCALE.ko.baseHeight * koScale, age, { anchorX: 0.5, anchorY: 0.5 })) {
         ctx.restore();
         continue;
       }
+      ctx.scale(koScale, koScale);
       // Hero / Enemy comical knockout silhouette with X-eyes, cause-tint & orbiting stars
       const headCol = kind === 'fire' ? '#4a3d4c' : kind === 'ice' ? '#c8f4ff' : isHero ? '#e3a473' : (e.color || '#ffe4b5');
       const torsoCol = kind === 'fire' ? '#332836' : isHero ? '#cc8b59' : '#3e2d47';
@@ -2741,6 +3130,25 @@ function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
 
 export function draw(ctx, stage, run, scene, now, effects, shake = null, retryHints = null, vfx = null, camOffset = 0) {
   const cover = scene === 'title' || scene === 'ending';
+
+  // Formal full-frame key visual for Title & Ending (zero parallax/sprite/vignette overlap; preserves 28:13 aspect)
+  if (cover) {
+    const panelEntry = normalizeEntry(assets.panels?.[scene]);
+    const panelImage = panelEntry ? getLoadedImage(panelEntry.src) : null;
+    if (panelImage) {
+      box(ctx, '#100d18', 0, 0, W, H);
+      const iw = Math.max(1, panelImage.naturalWidth);
+      const ih = Math.max(1, panelImage.naturalHeight);
+      const scale = Math.min(W / iw, H / ih);
+      const dw = iw * scale;
+      const dh = ih * scale;
+      const dx = (W - dw) * 0.5;
+      const dy = (H - dh) * 0.5;
+      ctx.drawImage(panelImage, dx, dy, dw, dh);
+      return;
+    }
+  }
+
   const worldTime = run ? run.tick / PHYSICS.hz : 0;
   const animTime = scene === 'cleared' || scene === 'ending' || scene === 'title' ? now : worldTime;
   const tick = run?.tick ?? 0;
@@ -2776,9 +3184,26 @@ export function draw(ctx, stage, run, scene, now, effects, shake = null, retryHi
       const deadCount = run.dead?.length ?? 0;
       const remCount = run.remaining ?? 0;
       const deadList = run.dead ?? [];
+      // Draw non-emphasized dead first, then targeted/hurt/finisher dead in front so crowd targets stay legible! (Sec. 20)
+      const targetedSet = new Set();
+      for (const opp of run.opportunities ?? []) {
+        if (opp.kind === 'waitOverhead') continue;
+        if (opp.targets) for (const d of opp.targets) targetedSet.add(d);
+        else if (opp.target) targetedSet.add(opp.target);
+      }
+      const priorityDead = [];
       for (let i = deadList.length - 1; i >= 0; i--) {
         const body = deadList[i];
-        if (body.alive) paintActor(ctx, body, stage, camera, worldTime, tick, deadCount, remCount, i, run, scene);
+        if (!body.alive) continue;
+        const isPriority = targetedSet.has(body) || tick < (body.hurtUntilTick ?? -999);
+        if (isPriority) {
+          priorityDead.push({ body, i });
+        } else {
+          paintActor(ctx, body, stage, camera, worldTime, tick, deadCount, remCount, i, run, scene);
+        }
+      }
+      for (const { body, i } of priorityDead) {
+        paintActor(ctx, body, stage, camera, worldTime, tick, deadCount, remCount, i, run, scene);
       }
       if (run.hero?.alive) {
         paintActor(ctx, run.hero, stage, camera, animTime, tick, deadCount, remCount, 0, run, scene);
@@ -2791,7 +3216,12 @@ export function draw(ctx, stage, run, scene, now, effects, shake = null, retryHi
 
   vfx?.draw(ctx, camera, F, W, Boolean(run?.frontDangerUrgent));
   drawEffects(ctx, camera, now, effects, Boolean(run?.frontDangerUrgent));
-  paintTiledLayer(ctx, assets.foregrounds[stage.theme], camera, 1.25, W, H, F, worldTime);
+  const fgTime = cover ? now : worldTime;
+  const fgSwayY = stage.theme === 'wreck' ? Math.sin(fgTime * 1.45) * 2.4 * 1.15 : 0;
+  paintTiledLayer(ctx, assets.foregrounds[stage.theme], camera, 1.25, W, H, F, fgTime, {
+    offsetY: fgSwayY,
+    alpha: cover ? 1 : VISUAL_SCALE.backdrop.foregroundAlpha,
+  });
   ctx.restore();
 
   const vignette = ctx.createRadialGradient(550, 265, 235, 550, 265, 640);
