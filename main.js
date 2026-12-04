@@ -5,8 +5,9 @@ import { ui } from './strings.js?v=20261210-1';
 import { readProgress, remember, rememberCurrent, readSettings, saveSettings } from './progress.js?v=20261210-1';
 import { Sound } from './sound.js?v=20261210-1';
 import { bindInput } from './input.js?v=20261210-1';
-import { assets, normalizeEntry, preloadAsset } from './assets.js?v=20261210-1';
+import { assets, getPanelCandidates, normalizeEntry, preloadAsset, resolvePanelAsset } from './assets.js?v=20261210-1';
 import { VfxSystem, classifyCause } from './vfx.js?v=20261210-1';
+import { TITLE_COPY, ENDING_STORY, getStageStory, countCollectedRelics } from './story.js?v=20261210-1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('world');
@@ -307,15 +308,51 @@ function syncJumpButtonArtwork() {
   }
 }
 
-function panel(mode, eyebrow, heading, story, action) {
+function setPanelCallout(el, label, text) {
+  if (!el) return;
+  if (!text) {
+    el.hidden = true;
+    el.textContent = '';
+    return;
+  }
+  el.hidden = false;
+  el.textContent = '';
+  const tag = document.createElement('strong');
+  tag.textContent = label;
+  el.appendChild(tag);
+  el.appendChild(document.createTextNode(text));
+}
+
+function panel(mode, eyebrow, heading, story, action, extra = null) {
   scene = mode;
   const panelEl = $('panel');
   panelEl.hidden = false;
   panelEl.dataset.mode = mode;
+  if (extra?.stageRole) panelEl.dataset.stageRole = extra.stageRole;
+  else delete panelEl.dataset.stageRole;
   $('eyebrow').textContent = eyebrow;
   $('eyebrow').hidden = !eyebrow;
   $('heading').textContent = heading;
-  $('story').textContent = story;
+  const metaEl = $('panel-meta');
+  if (metaEl) {
+    metaEl.textContent = extra?.meta || '';
+    metaEl.hidden = !extra?.meta;
+  }
+  const storyEl = $('story');
+  storyEl.textContent = story || '';
+  storyEl.hidden = !story;
+  const quoteEl = $('panel-quote');
+  if (quoteEl) {
+    quoteEl.textContent = extra?.quote || '';
+    quoteEl.hidden = !extra?.quote;
+  }
+  setPanelCallout($('panel-controls'), '基本操作', extra?.controls);
+  setPanelCallout($('panel-hint'), '攻略ヒント', extra?.hint);
+  const finaleEl = $('panel-finale');
+  if (finaleEl) {
+    finaleEl.textContent = extra?.finale || '';
+    finaleEl.hidden = !extra?.finale;
+  }
   $('action').textContent = action;
   $('action').disabled = mode === 'failed' || (mode === 'ending' && performance.now() / 1000 < endingReadyAt);
   $('hud').hidden = true;
@@ -326,18 +363,25 @@ function panel(mode, eyebrow, heading, story, action) {
   if ($('action-title')) $('action-title').hidden = mode !== 'paused';
   syncTitleLogo(mode);
   renderStageSelect();
-  const art = normalizeEntry(assets.panels?.[mode]);
-  if (mode === 'title' || mode === 'ending') {
+  if (mode === 'title' || mode === 'ending' || mode === 'intro') {
     panelEl.style.backgroundImage = '';
-    if (art) {
-      const ready = preloadAsset(art, loaded => {
-        if (scene === mode) panelEl.dataset.hasArt = String(loaded);
-      });
-      panelEl.dataset.hasArt = String(ready);
-    } else {
+    const activeTheme = extra?.theme ?? stage?.theme ?? null;
+    const candidates = getPanelCandidates(mode, activeTheme);
+    if (candidates.length === 0) {
       delete panelEl.dataset.hasArt;
+    } else {
+      const updateArtFlag = () => {
+        if (scene === mode && (mode !== 'intro' || stage?.theme === activeTheme)) {
+          panelEl.dataset.hasArt = String(Boolean(resolvePanelAsset(mode, activeTheme)));
+        }
+      };
+      for (const entry of candidates) {
+        preloadAsset(entry, updateArtFlag);
+      }
+      panelEl.dataset.hasArt = String(Boolean(resolvePanelAsset(mode, activeTheme)));
     }
   } else {
+    const art = normalizeEntry(assets.panels?.[mode]);
     delete panelEl.dataset.hasArt;
     let panelBg = '';
     if (art) {
@@ -365,7 +409,9 @@ function title() {
   const resumeLine = index > 0 ? '\n' + ui.resumeAt(index, STAGES[index].name) : '';
   const summary = progress.cleared.length ? '\n' + ui.progress(progress.cleared.length, STAGES.length) : '';
   const buttonText = index > 0 ? ui.resume : complete ? ui.replay : ui.start;
-  panel('title', '', ui.title, ui.hook + resumeLine + summary, buttonText);
+  panel('title', '', ui.title, TITLE_COPY.sub + resumeLine + summary, buttonText, {
+    meta: TITLE_COPY.main,
+  });
 }
 
 function intro() {
@@ -377,8 +423,24 @@ function intro() {
   vfx.clear();
   camOffset = 0;
   $('header-status').textContent = ui.loot(stage.loot);
-  const copy = index === 0 ? stage.intro + '\n' + ui.tip : stage.intro;
-  panel('intro', ui.stage(index) + ' / ' + ui.tally(stage.actors.length, stage.totalHp), stage.name, copy, ui.run);
+  const stStory = getStageStory(stage.theme);
+  const storyText = stStory?.story || stage.intro;
+  const stageRole = stStory?.isOpening ? 'opening' : stStory?.isFinal ? 'final' : null;
+  panel(
+    'intro',
+    ui.stage(index) + ' / ' + ui.tally(stage.actors.length, stage.totalHp),
+    stage.name,
+    storyText,
+    ui.run,
+    {
+      meta: ui.loot(stage.loot),
+      quote: stStory?.quote,
+      controls: stStory?.controls,
+      hint: stStory?.hint,
+      stageRole,
+      theme: stage.theme,
+    },
+  );
 }
 
 function play() {
@@ -484,6 +546,7 @@ function press() {
       break;
     case 'ending':
       if (performance.now() / 1000 < endingReadyAt) return;
+      audio.music(null);
       audio.play('ui_click');
       index = 0;
       stage = STAGES[index];
@@ -537,10 +600,37 @@ function finish() {
     camOffset = 0;
     endingReadyAt = performance.now() / 1000 + ENDING_HOLD;
     audio.play('ending_fanfare');
-    panel('ending', '全８ステージクリア', ui.ending, ui.epilogue, ui.back);
+    audio.music('ending', 920);
+    panel(
+      'ending',
+      ENDING_STORY.eyebrow,
+      ENDING_STORY.heading,
+      ENDING_STORY.epilogue,
+      ENDING_STORY.action,
+      {
+        quote: ENDING_STORY.quote,
+        finale: ENDING_STORY.finale,
+      },
+    );
   } else {
+    const stStory = getStageStory(stage.theme);
+    const { collected, total } = countCollectedRelics(progress.cleared, STAGES);
+    const clearStory =
+      stage.theme === 'lava' && collected < total
+        ? (stStory?.clearStoryPartial || stStory?.clearStory || '')
+        : (stStory?.clearStory || '');
+    const nextLabel = stStory?.nextAction || ui.next;
     audio.play('clear');
-    panel('cleared', ui.stage(index) + ' / ' + result, ui.clear, ui.loot(stage.loot), ui.next);
+    panel(
+      'cleared',
+      ui.stage(index) + ' / ' + result,
+      ui.clear,
+      clearStory,
+      nextLabel,
+      {
+        meta: `${ui.loot(stage.loot)}　｜　${ui.relicProgress(collected, total)}`,
+      },
+    );
   }
 }
 
@@ -940,6 +1030,10 @@ bindSettingsControls();
 syncJumpButtonArtwork();
 preloadAsset(assets.panels?.title);
 preloadAsset(assets.panels?.ending);
+preloadAsset(assets.panels?.intro);
+for (const entry of Object.values(assets.panels?.introByStage || {})) {
+  preloadAsset(entry);
+}
 window.addEventListener('resize', resize);
 document.addEventListener('visibilitychange', () => {
   last = 0;

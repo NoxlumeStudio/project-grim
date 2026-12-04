@@ -3,8 +3,8 @@ const LEGACY_KEY = 'nox-lume.project-grim.progress.v1';
 const SETTINGS_KEY = 'nox-lume.project-grim.settings.v1';
 
 export const DEFAULT_SETTINGS = {
-  bgmVolume: 0.65,
-  sfxVolume: 0.85,
+  bgmVolume: 0.45,
+  sfxVolume: 0.55,
   muted: false,
   shake: true,
 };

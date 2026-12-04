@@ -104,14 +104,28 @@ const THEMES = {
     arp:  [60, 63, 67, 72, 67, 63, 65, 68],
     escape: [72, 76, 79, 84, 88, 84, 79, 84, 88, 86, 84, 81, 79, 84, 88, 0],
   },
+  ending: {
+    bpm: 108,
+    leadWave: 'triangle',
+    bassWave: 'triangle',
+    percFlavor: 'ending',
+    isEnding: true,
+    // Warm celebratory C-major treasure swagger with a cheeky mysterious final wink (F# -> G / Eb glint)
+    lead: [72, 0, 76, 79, 84, 0, 81, 79, 76, 0, 79, 76, 74, 0, 0, 0,
+           77, 0, 81, 79, 76, 0, 74, 72, 74, 0, 78, 79, 75, 0, 72, 0],
+    bass: [48, 0, 0, 55, 48, 0, 52, 55, 53, 0, 0, 55, 50, 0, 55, 0],
+    arp:  [64, 67, 72, 76, 65, 69, 72, 75],
+    escape: [72, 0, 76, 79, 84, 0, 81, 79, 76, 0, 79, 76, 74, 0, 0, 0],
+  },
 };
 
 export class Sound {
   last = new Map();
-  settings = { bgmVolume: 0.72, sfxVolume: 0.85, muted: false };
+  settings = { bgmVolume: 0.45, sfxVolume: 0.55, muted: false };
   musicState = { progressPct: 0, dangerNear: false, remaining: 1, closestGap: 160 };
   barFlags = { escapeMode: false, highTension: false, midTension: false, crowdMode: false, finalDuel: false };
   bgmTimer = null;
+  bgmDelayTimer = null;
   bgmThemeKey = null;
   bgmStep = 0;
   nextStepTime = 0;
@@ -167,6 +181,12 @@ export class Sound {
 
         this.compressor.connect(this.masterGain);
         this.masterGain.connect(this.context.destination);
+
+        this.masterGain.gain.value = this.settings.muted ? 0 : 0.46;
+        this.musicBus.gain.value = this.settings.bgmVolume * 0.28;
+        this.effectBus.gain.value = this.settings.sfxVolume * 0.52;
+        this.warnBus.gain.value = this.settings.sfxVolume * 0.64;
+        this.ambienceBus.gain.value = this.settings.sfxVolume * 0.18;
 
         this.createNoiseBuffer();
         this.syncVolumes();
@@ -234,13 +254,13 @@ export class Sound {
   syncVolumes() {
     if (!this.context) return;
     const t = this.context.currentTime;
-    const muteScale = this.settings.muted ? 0 : 1;
-    this.masterGain.gain.setTargetAtTime(muteScale, t, 0.015);
-    this.musicBus.gain.setTargetAtTime(this.settings.bgmVolume * 0.34, t, 0.02);
-    this.effectBus.gain.setTargetAtTime(this.settings.sfxVolume * 0.66, t, 0.02);
+    const masterLevel = this.settings.muted ? 0 : 0.46;
+    this.masterGain.gain.setTargetAtTime(masterLevel, t, 0.015);
+    this.musicBus.gain.setTargetAtTime(this.settings.bgmVolume * 0.28, t, 0.02);
+    this.effectBus.gain.setTargetAtTime(this.settings.sfxVolume * 0.52, t, 0.02);
     // Warning bus sits cleanly above BGM & SFX so trap telegraphs are never buried
-    this.warnBus.gain.setTargetAtTime(this.settings.sfxVolume * 0.86, t, 0.02);
-    this.ambienceBus.gain.setTargetAtTime(this.settings.sfxVolume * 0.24, t, 0.02);
+    this.warnBus.gain.setTargetAtTime(this.settings.sfxVolume * 0.64, t, 0.02);
+    this.ambienceBus.gain.setTargetAtTime(this.settings.sfxVolume * 0.18, t, 0.02);
   }
 
   setMusicState(next) {
@@ -266,6 +286,10 @@ export class Sound {
   }
 
   stopProceduralBgm() {
+    if (this.bgmDelayTimer) {
+      clearTimeout(this.bgmDelayTimer);
+      this.bgmDelayTimer = null;
+    }
     if (this.bgmTimer) {
       clearInterval(this.bgmTimer);
       this.bgmTimer = null;
@@ -282,6 +306,11 @@ export class Sound {
   }
 
   refreshBarFlags() {
+    const theme = THEMES[this.bgmThemeKey];
+    if (theme?.isEnding) {
+      this.barFlags = { escapeMode: false, highTension: false, midTension: false, crowdMode: false, finalDuel: false };
+      return;
+    }
     const st = this.musicState;
     const escapeMode = st.remaining === 0;
     const finalDuel = st.remaining === 1;
@@ -299,11 +328,11 @@ export class Sound {
 
     while (this.nextStepTime < audio.currentTime + lookahead) {
       // Transition musical layers cleanly on 2-beat phrase boundaries (or immediately on escape!)
-      if (this.bgmStep % 8 === 0 || (this.musicState.remaining === 0 && !this.barFlags.escapeMode)) {
+      if (this.bgmStep % 8 === 0 || (!theme.isEnding && this.musicState.remaining === 0 && !this.barFlags.escapeMode)) {
         this.refreshBarFlags();
       }
       const { escapeMode, highTension, midTension } = this.barFlags;
-      const tempoScale = escapeMode ? 1.06 : highTension ? 1.045 : midTension ? 1.02 : 1.0;
+      const tempoScale = theme.isEnding ? 1.0 : escapeMode ? 1.06 : highTension ? 1.045 : midTension ? 1.02 : 1.0;
       const stepDur = (60 / (theme.bpm * tempoScale)) / 4; // 16th note
 
       this.scheduleBgmStep(theme, this.bgmStep, this.nextStepTime, stepDur, this.barFlags);
@@ -386,6 +415,21 @@ export class Sound {
       osc.stop(when + stepDur * 0.90);
     }
 
+    // Gentle celebratory chime & brush rhythm for Ending theme (no frantic chase drums)
+    if (theme.isEnding) {
+      if (step % 4 === 2) {
+        const arpNote = theme.arp[(step >> 2) % theme.arp.length];
+        const eerie = step === 28;
+        this.tone(when, midi(eerie ? 75 : arpNote), midi(eerie ? 74 : arpNote), stepDur * 1.4, 'sine', eerie ? 0.08 : 0.055, this.musicBus);
+      }
+      if (step % 8 === 0) {
+        this.tone(when, 120, 52, 0.08, 'sine', 0.16, this.musicBus);
+      } else if (step % 4 === 2) {
+        this.noiseBurst(when, 0.025, 5800, 'highpass', 0.04, this.musicBus);
+      }
+      return;
+    }
+
     // 4. Stage-distinct Chase Percussion
     const kickHit = step % 4 === 0 || ((highTension || crowdMode) && (step % 8 === 6 || step % 16 === 14));
     if (kickHit) {
@@ -426,19 +470,30 @@ export class Sound {
     }
   }
 
-  music(key) {
+  music(key, delayMs = 0) {
     this.track?.pause();
     this.track = undefined;
     this.stopProceduralBgm();
     this.bgmThemeKey = key || null;
     if (!key) return;
-    const src = assets.audio.music[key];
-    if (this.context && src) {
-      this.track = this.sample(src, true, this.musicBus);
-      return;
-    }
-    if (this.context && !this.paused) {
-      this.startProceduralBgm(key);
+    const launch = () => {
+      if (this.bgmThemeKey !== key) return;
+      const src = assets.audio.music[key];
+      if (this.context && src) {
+        this.track = this.sample(src, true, this.musicBus);
+        return;
+      }
+      if (this.context && !this.paused) {
+        this.startProceduralBgm(key);
+      }
+    };
+    if (delayMs > 0) {
+      this.bgmDelayTimer = setTimeout(() => {
+        this.bgmDelayTimer = null;
+        launch();
+      }, delayMs);
+    } else {
+      launch();
     }
   }
 

@@ -1,5 +1,5 @@
 // =============================================================================
-// PROJECT GRIM Ver.8.1 — TITLE & ENDING EDITION (Formal Sprite & Scale Registry)
+// PROJECT GRIM Ver.8.2 — STORY & WORLD EDITION (Formal Sprite & Scale Registry)
 // URLs resolve relative to this module (e.g. './img/actors/grim_run.png').
 // Leave any slot null to use the built-in procedural Western-cartoon artwork.
 //
@@ -469,7 +469,19 @@ export const assets = {
   effects: {},
   panels: {
     title: './public/assets/aistudio/title_a16f9a20.png',
-    intro: null,
+    intro: null, // 全ステージ共通フォールバック導入画像 (任意)
+    introByStage: {
+      // 正式ストーリーイラスト (2240x1040px / 縦横比 28:13)
+      // 優先順位: introByStage[theme] -> panels.intro -> ステージ初期盤面フォールバック
+      tomb: './public/assets/aistudio/intro_tomb_98b0f569.webp',     // STAGE 1 (OP兼用)
+      jungle: './public/assets/aistudio/intro_jungle_ec3d6daa.webp', // STAGE 2
+      crypt: './public/assets/aistudio/intro_crypt_7904efe1.webp',   // STAGE 3
+      wreck: './public/assets/aistudio/intro_wreck_cea1bc89.webp',   // STAGE 4
+      palace: './public/assets/aistudio/intro_palace_f606baf9.webp', // STAGE 5
+      ice: './public/assets/aistudio/intro_ice_ea165099.webp',       // STAGE 6
+      lava: './public/assets/aistudio/intro_lava_93778ca7.webp',     // STAGE 7
+      vault: './public/assets/aistudio/intro_vault_6e04ea47.webp',   // FINAL STAGE
+    },
     cleared: null,
     failed: null,
     ending: './public/assets/aistudio/ending_beb2471b.png',
@@ -541,6 +553,31 @@ export function preloadAsset(rawEntry, onReady = null) {
     image.addEventListener('error', () => onReady(false), { once: true });
   }
   return false;
+}
+
+/**
+ * Returns prioritized panel artwork entries for a scene mode & stage theme.
+ * Intro priority: panels.introByStage[theme] -> panels.intro -> none (live stage fallback).
+ */
+export function getPanelCandidates(mode, theme = null) {
+  const out = [];
+  if (mode === 'intro') {
+    const stageEntry = theme ? normalizeEntry(assets.panels?.introByStage?.[theme]) : null;
+    if (stageEntry) out.push(stageEntry);
+    const sharedEntry = normalizeEntry(assets.panels?.intro);
+    if (sharedEntry) out.push(sharedEntry);
+    return out;
+  }
+  const direct = normalizeEntry(assets.panels?.[mode]);
+  if (direct) out.push(direct);
+  return out;
+}
+
+/**
+ * Resolves the highest-priority loaded panel artwork entry for title / intro / ending.
+ */
+export function resolvePanelAsset(mode, theme = null) {
+  return pickLoadedEntry(getPanelCandidates(mode, theme));
 }
 
 function pickLoadedEntry(candidates) {

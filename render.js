@@ -8,6 +8,7 @@ import {
   isLeaderActor,
   getLoadedImage,
   normalizeEntry,
+  resolvePanelAsset,
   paintAsset,
   resolveActorAsset,
   resolveTrapAsset,
@@ -3131,9 +3132,11 @@ function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
 export function draw(ctx, stage, run, scene, now, effects, shake = null, retryHints = null, vfx = null, camOffset = 0) {
   const cover = scene === 'title' || scene === 'ending';
 
-  // Formal full-frame key visual for Title & Ending (zero parallax/sprite/vignette overlap; preserves 28:13 aspect)
-  if (cover) {
-    const panelEntry = normalizeEntry(assets.panels?.[scene]);
+  // Formal full-frame key visual for Title, Stage Intro (by theme -> shared), & Ending.
+  // Preserves 28:13 aspect ratio with zero gameplay sprite/parallax/vignette overlap;
+  // automatically falls back to live stage preview (intro) or procedural cover (title/ending) when unset/unloaded.
+  if (cover || scene === 'intro') {
+    const panelEntry = resolvePanelAsset(scene, stage?.theme);
     const panelImage = panelEntry ? getLoadedImage(panelEntry.src) : null;
     if (panelImage) {
       box(ctx, '#100d18', 0, 0, W, H);
