@@ -879,8 +879,8 @@ function tick() {
   }
 
   if (defeated) {
-    // Only merge into "同時撃退" when kills occur within a true simultaneous / same-chain burst (<= 0.42s)
-    const merging = now - lastDefeatAt <= 0.42 && comboType === 'defeat';
+    // Merge kills occurring within a single simultaneous / domino / snowball / barrel chain burst (<= 0.68s)
+    const merging = now - lastDefeatAt <= 0.68 && comboType === 'defeat';
     combo = (merging ? combo : 0) + defeated;
     comboType = 'defeat';
     if (defeatLabel) comboCauseLabel = defeatLabel;

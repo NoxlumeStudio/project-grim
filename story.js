@@ -1,5 +1,5 @@
 // =============================================================================
-// PROJECT GRIM Ver.8.2 — STORY & WORLD EDITION
+// PROJECT GRIM Ver.9.0 — FINAL QUALITY EDITION
 // Official lore, character profile, Curse of Synchrony, 7 Sealed Relics,
 // per-stage intro/clear story text, and ending script.
 // Single source of truth for narrative text (stage order, theme keys, actors,
@@ -117,7 +117,7 @@ export const STAGE_STORIES = {
       '極寒の墳墓で巨大な青い宝石を発見！ グリムが凍りついた祭壇から引き抜くと、吹雪が巻き起こり、ヴァイキングの死者たちが目を覚ました。',
     quote: '「寒い！ 怖い！ でも、この宝石は渡さん！」',
     controls: null,
-    hint: '滑る氷床、強風、氷柱、バネ台、巨大雪玉の連鎖を利用しよう。',
+    hint: '滑る氷床、強風、氷柱、床スイッチ、バネ台、巨大雪玉の連鎖を利用しよう。',
     clearStory: '凍えながらも青い宝石を持ち出したグリム。地図が示す最後の財宝は、なんと冥界にあった。',
   },
   lava: {

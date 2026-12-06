@@ -17,6 +17,8 @@ export function bindInput(screen, buttons, press) {
   screen.addEventListener('pointerdown', event => {
     if (event.button !== 0) return;
     if (event.target?.closest?.('[data-ui-control]')) return;
+    const scrollBox = event.target?.closest?.('[data-scroll-region]');
+    if (scrollBox && scrollBox.scrollHeight > scrollBox.clientHeight + 2) return;
     event.preventDefault();
     screen.setPointerCapture?.(event.pointerId);
     begin(event.pointerId);

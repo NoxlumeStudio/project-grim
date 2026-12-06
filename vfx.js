@@ -1,5 +1,5 @@
 // =============================================================================
-// PROJECT GRIM Ver.8.0 — VISUAL BALANCE EDITION Animation & Particle VFX System
+// PROJECT GRIM Ver.9.0 — FINAL QUALITY EDITION Animation & Particle VFX System
 // Strictly visual presentation layer: NEVER alters physics, hitboxes, or timing.
 // =============================================================================
 import { PHYSICS } from './stages.js?v=20261210-1';

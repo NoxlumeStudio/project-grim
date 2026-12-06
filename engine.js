@@ -1664,6 +1664,16 @@ export function advance(run, pressed = false) {
           }
         }
         const isLastDuel = livingDead.length === 1;
+        const isEndgameCueStage =
+          stage.theme === 'crypt' ||
+          stage.theme === 'palace' ||
+          stage.theme === 'ice' ||
+          stage.theme === 'vault';
+        const showJumpCue =
+          !run.frontDangerUrgent &&
+          isEndgameCueStage &&
+          hero.x >= stage.goal * 0.72 &&
+          (livingDead.length <= 2 || p.style === 'spear' || p.style === 'skull');
         opportunities.push({
           kind: 'baitProjectile',
           x: p.x + p.width / 2,
@@ -1674,7 +1684,8 @@ export function advance(run, pressed = false) {
           interceptPoint: sim.interceptPoint,
           pierce: Boolean(p.pierce),
           learn: p.learn ?? null,
-          priority: (p.learn ? 12 : 6) + (isLastDuel ? 4 : 0) + (targets.length >= 2 ? 3 : 0) + (bestDead.hp === 1 ? 2 : 0),
+          showJumpCue,
+          priority: (p.learn ? 12 : 6) + (showJumpCue ? 3 : 0) + (isLastDuel ? 4 : 0) + (targets.length >= 2 ? 3 : 0) + (bestDead.hp === 1 ? 2 : 0),
         });
       }
     }

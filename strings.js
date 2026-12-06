@@ -1,7 +1,7 @@
 export const ui = {
-  version: 'Ver.8.2',
+  version: 'Ver.9.0',
   title: 'PROJECT GRIM',
-  genre: 'Ver.8.2 STORY & WORLD EDITION',
+  genre: 'Ver.9.0 FINAL QUALITY EDITION',
   hook: '七つの伝説の財宝を盗み出せ！ 呪いを逆手に取り、怒り狂う死者たちを罠に誘導して逃げ切れ！',
   start: 'ゲームを始める',
   resume: '続きから始める',

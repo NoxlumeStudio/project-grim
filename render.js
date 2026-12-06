@@ -552,6 +552,11 @@ function drawZones(ctx, stage, camera, time) {
         if (sx < x + 8) continue;
         polygon(ctx, '#ffffffdd', [[sx + 7, top + 2], [sx - 1, top - 1], [sx - 1, top + 5]]);
       }
+      // Distinct start/end frost boundary seams so normal ground vs slippery ice transition is unmistakable
+      box(ctx, '#0c2138cc', x - 2, top - 5, 3, 16);
+      box(ctx, '#dcfbff', x, top - 5, 2.5, 14);
+      box(ctx, '#0c2138cc', x + w - 1, top - 5, 3, 16);
+      box(ctx, '#dcfbff', x + w - 2.5, top - 5, 2.5, 14);
     }
   }
 }
@@ -1158,16 +1163,34 @@ function drawProjectileShape(ctx, p, x, y, w, h, time) {
       drawH = rect.drawW;
     }
     ctx.save();
-    // Crisp dark rim shadow so fast arrows/boulders stay readable against rich tomb masonry
-    ctx.shadowColor = 'rgba(10, 6, 18, 0.72)';
-    ctx.shadowBlur = 5;
+    // Crisp dark rim shadow + contrast halo for poisonArrow (over jungle) & axe (over crypt stone)
+    if (p.style === 'poisonArrow' || p.style === 'axe') {
+      const isAxe = p.style === 'axe';
+      const rimR = isAxe ? Math.max(drawW, drawH) * 0.44 : Math.max(drawW * 0.42, 14);
+      circle(ctx, 'rgba(12, 8, 22, 0.44)', cx, cy, isAxe ? rimR : 9.5);
+      if (isAxe) {
+        ctx.strokeStyle = 'rgba(255, 226, 152, 0.62)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rimR * 0.92, rot, rot + Math.PI * 1.15);
+        ctx.stroke();
+      }
+    }
+    ctx.shadowColor = 'rgba(10, 6, 18, 0.78)';
+    ctx.shadowBlur = p.style === 'poisonArrow' || p.style === 'axe' ? 7 : 5;
     const drew = paintAsset(ctx, projAsset, cx, cy, drawW, drawH, time, { anchorX: 0.5, anchorY: 0.5, rotation: rot });
     ctx.restore();
     if (drew) {
       // Subtle bright tip highlight on slender horizontal projectiles for instant direction/height read
       if (SLENDER_PROJECTILES.has(p.style) && p.motion !== 'drop') {
         const isHigh = (p.y ?? 0) >= 46;
-        circle(ctx, isHigh ? 'rgba(176, 242, 255, 0.72)' : 'rgba(255, 232, 168, 0.78)', cx - drawW * 0.44, cy, 2.5);
+        const tipCol = p.style === 'poisonArrow'
+          ? (isHigh ? '#b2fff0' : '#d6ff82')
+          : isHigh
+            ? 'rgba(176, 242, 255, 0.78)'
+            : 'rgba(255, 232, 168, 0.82)';
+        circle(ctx, '#140c1e', cx - drawW * 0.44, cy, 3.8);
+        circle(ctx, tipCol, cx - drawW * 0.44, cy, 2.6);
       }
       return;
     }
@@ -1424,26 +1447,44 @@ function drawProjectiles(ctx, stage, run, camera, time) {
       const isOverheadProj = isSlender && (p.y ?? 0) >= 46;
       const trailLen = Math.min(isSlender ? 64 : 52, speedMag * (isSlender ? 0.13 : 0.105));
       ctx.save();
+      const needsDarkBacking = p.style === 'poisonArrow' || p.style === 'axe';
+      const baseLineW = Math.min(10, Math.max(isSlender ? 4.4 : 3.4, p.height * 0.34));
+      ctx.lineCap = 'round';
+      if (needsDarkBacking) {
+        ctx.strokeStyle = 'rgba(14, 10, 24, 0.62)';
+        ctx.lineWidth = baseLineW + 3.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - nx * 4, cy - ny * 4);
+        ctx.lineTo(cx - nx * (trailLen + 4), cy - ny * (trailLen + 4));
+        ctx.stroke();
+      }
       ctx.strokeStyle = p.style === 'snowball' || p.style === 'icicle'
         ? 'rgba(12, 24, 48, 0.60)'
         : p.style === 'fireball' || p.style === 'lavaBall' || p.style === 'ember'
           ? 'rgba(255, 168, 76, 0.52)'
           : p.style === 'poisonArrow'
-            ? (isOverheadProj ? 'rgba(124, 240, 224, 0.54)' : 'rgba(130, 245, 130, 0.56)')
-            : p.style === 'boomerang'
-              ? 'rgba(255, 224, 110, 0.56)'
-              : isSlender
-                ? (isOverheadProj ? 'rgba(128, 228, 255, 0.58)' : 'rgba(255, 162, 102, 0.62)')
-                : 'rgba(255, 244, 218, 0.40)';
-      ctx.lineWidth = Math.min(10, Math.max(isSlender ? 4.2 : 3.2, p.height * 0.34));
-      ctx.lineCap = 'round';
+            ? (isOverheadProj ? 'rgba(134, 252, 224, 0.72)' : 'rgba(176, 255, 118, 0.74)')
+            : p.style === 'axe'
+              ? 'rgba(255, 220, 146, 0.72)'
+              : p.style === 'boomerang'
+                ? 'rgba(255, 224, 110, 0.56)'
+                : isSlender
+                  ? (isOverheadProj ? 'rgba(128, 228, 255, 0.58)' : 'rgba(255, 162, 102, 0.62)')
+                  : 'rgba(255, 244, 218, 0.40)';
+      ctx.lineWidth = baseLineW;
       ctx.beginPath();
       ctx.moveTo(cx - nx * 5, cy - ny * 5);
       ctx.lineTo(cx - nx * trailLen, cy - ny * trailLen);
       ctx.stroke();
-      if (isSlender) {
-        ctx.strokeStyle = isOverheadProj ? 'rgba(220, 250, 255, 0.72)' : 'rgba(255, 242, 198, 0.76)';
-        ctx.lineWidth = 1.6;
+      if (isSlender || p.style === 'axe') {
+        ctx.strokeStyle = p.style === 'poisonArrow'
+          ? '#ebffad'
+          : p.style === 'axe'
+            ? '#fff3cf'
+            : isOverheadProj
+              ? 'rgba(220, 250, 255, 0.72)'
+              : 'rgba(255, 242, 198, 0.76)';
+        ctx.lineWidth = 1.7;
         ctx.beginPath();
         ctx.moveTo(cx - nx * 4, cy - ny * 4);
         ctx.lineTo(cx - nx * (trailLen * 0.68), cy - ny * (trailLen * 0.68));
@@ -1463,6 +1504,34 @@ function drawProjectiles(ctx, stage, run, camera, time) {
         ctx.ellipse(x + p.width / 2, F - g.level + 1.5, (p.width * 0.48 * rollScale) * factor, 4.6 * factor, 0, 0, Math.PI * 2);
         ctx.fill();
       }
+      // Predicted forward bounce arc for active skull / endgame bounce projectiles so players can time the jump cleanly
+      if (p.motion === 'bounce' && (p.style === 'skull' || (run?.remaining ?? 9) <= 2)) {
+        ctx.save();
+        const gAcc = p.gravity || 840;
+        const stepDt = 0.04;
+        let simX = p.x + p.width / 2;
+        let simY = p.y + p.height / 2;
+        let simVx = p.vx || 0;
+        let simVy = p.vy || 0;
+        ctx.strokeStyle = p.style === 'skull' ? 'rgba(255, 224, 126, 0.52)' : 'rgba(255, 206, 122, 0.36)';
+        ctx.lineWidth = 1.9;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.moveTo(simX - camera, F - simY);
+        for (let k = 0; k < 14; k++) {
+          simX += simVx * stepDt;
+          simVy -= gAcc * stepDt;
+          simY += simVy * stepDt;
+          if (simY <= p.height / 2) {
+            simY = p.height / 2;
+            simVy = Math.abs(simVy) * (p.restitution ?? 0.88);
+          }
+          ctx.lineTo(simX - camera, F - simY);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
       // Subtle short next-bounce target ring while descending
       if (p.motion === 'bounce' && p.vy < -40 && p.y > 10) {
         const gAcc = p.gravity || 840;
@@ -1472,8 +1541,8 @@ function drawProjectiles(ctx, stage, run, camera, time) {
           const landX = p.x + p.width / 2 + (p.vx || 0) * dt - camera;
           if (landX >= -10 && landX <= W + 10) {
             ctx.save();
-            ctx.strokeStyle = 'rgba(255, 206, 112, 0.55)';
-            ctx.lineWidth = 1.6;
+            ctx.strokeStyle = 'rgba(255, 206, 112, 0.62)';
+            ctx.lineWidth = 1.8;
             ctx.beginPath();
             ctx.ellipse(landX, F - 2, 11, 3.5, 0, 0, Math.PI * 2);
             ctx.stroke();
@@ -1521,14 +1590,21 @@ function drawTakeoffGuide(ctx, edgeWorldX, groundY, camera, heroX, color, time, 
   const fade = Math.min(1, (maxDist - dist) / 80) * Math.min(1, (dist - 14) / 34);
   const pulse = 0.64 + 0.36 * Math.sin(time * 16);
   ctx.save();
-  ctx.globalAlpha = fade * 0.78 * pulse;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2.4;
+  ctx.globalAlpha = fade * 0.84 * pulse;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const off of offsets) {
     const gx = edgeWorldX - off - camera;
     if (gx < 16 || gx > W - 16) continue;
+    ctx.strokeStyle = '#140b1c';
+    ctx.lineWidth = 4.6;
+    ctx.beginPath();
+    ctx.moveTo(gx - 5, groundY - 7);
+    ctx.lineTo(gx + 2, groundY - 12);
+    ctx.lineTo(gx - 5, groundY - 17);
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.moveTo(gx - 5, groundY - 7);
     ctx.lineTo(gx + 2, groundY - 12);
@@ -1542,7 +1618,7 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
   const [, base, gold, stone] = stage.color;
   const heroX = run?.hero?.x;
 
-  // 1. Pits (high-contrast cliff curb + physically accurate takeoff span chevrons so ST1 final pit never blends into exit!)
+  // 1. Pits (high-contrast cliff curb + physically accurate takeoff span chevrons so ST1 & FINAL pits never blend into floor/exit!)
   const resolvePitCap = pit => {
     const pitMat = pit.kind === 'deck' || stage.theme === 'wreck' ? 'wood' : stage.theme === 'ice' ? 'ice' : 'stone';
     return resolveTerrainAsset('pitCaps', stage.theme) || resolveTerrainAsset('pitCaps', pitMat);
@@ -1567,7 +1643,7 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
     }
     // Crisp downward chasm warning chevron inside pit mouth
     const mid = x + w / 2;
-    polygon(ctx, 'rgba(255, 128, 96, 0.72)', [[mid - 8, F + 7], [mid + 8, F + 7], [mid, F + 18]], '#160a14', 1.4);
+    polygon(ctx, 'rgba(255, 136, 98, 0.84)', [[mid - 8, F + 7], [mid + 8, F + 7], [mid, F + 18]], '#160a14', 1.6);
     const safeSpan = Math.max(64, stage.speed * 0.704 - w - 18);
     drawTakeoffGuide(
       ctx,
@@ -1577,7 +1653,7 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
       heroX,
       '#ffcf7d',
       time,
-      420,
+      480,
       [24, Math.round(Math.min(82, safeSpan * 0.52)), Math.round(Math.min(132, safeSpan * 0.85))],
     );
     if (pit.kind === 'lava') {
@@ -1612,15 +1688,23 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
     }
   }
 
-  // 2a. Formal Pit Cliff Edge Caps (drawn cleanly over tiled ground borders)
+  // 2a. Formal Pit Cliff Edge Caps + Crisp Edge Rim Highlights (always visible even over formal pitCaps sprites!)
   for (const pit of stage.pits) {
     if (pit.end < camera - 48 || pit.x > camera + W + 48) continue;
-    const capAsset = resolvePitCap(pit);
-    if (!capAsset) continue;
     const x = pit.x - camera;
     const w = pit.end - pit.x;
-    paintAsset(ctx, capAsset, x, F, 32, H - F, time, { anchorX: 1, anchorY: 0 });
-    paintAsset(ctx, capAsset, x + w, F, 32, H - F, time, { anchorX: 1, anchorY: 0, flipX: true });
+    const capAsset = resolvePitCap(pit);
+    if (capAsset) {
+      paintAsset(ctx, capAsset, x, F, 32, H - F, time, { anchorX: 1, anchorY: 0 });
+      paintAsset(ctx, capAsset, x + w, F, 32, H - F, time, { anchorX: 1, anchorY: 0, flipX: true });
+      // Subtle high-contrast lip accent so chasm boundary stands out cleanly against tiled ground & goal glow
+      box(ctx, '#140c1ad8', x - 8, F - 4, 9, 6);
+      box(ctx, '#ffcf7d', x - 7, F - 3, 7, 3);
+      box(ctx, '#ff6852', x - 2, F - 3, 3, 12);
+      box(ctx, '#140c1ad8', x + w - 1, F - 4, 9, 6);
+      box(ctx, '#ffcf7d', x + w, F - 3, 7, 3);
+      box(ctx, '#ff6852', x + w - 1, F - 3, 3, 12);
+    }
   }
 
   // 2b. Surface & Air Zones (Quicksand, Conveyor, Slippery Ice, Wind)
@@ -2426,15 +2510,17 @@ function drawOpportunities(ctx, run, camera, time) {
         ctx.strokeRect(tx - 22, ty - 31, 44, 58);
       }
 
-      // One-time Stage 1 learning hint ONLY (never answer-prompt on later stages!)
-      if (opp.learn === 'highArrow') {
+      // Stage 1 learning hint OR safe endgame opportunity cue (ST3/ST5/ST6/FINAL when front lane is clear)
+      if (opp.learn === 'highArrow' || opp.showJumpCue) {
         ctx.font = '900 14px system-ui, "Hiragino Sans", sans-serif';
         ctx.textAlign = 'center';
         ctx.lineWidth = 4.5;
         ctx.strokeStyle = '#100c1e';
-        ctx.strokeText('今だ！跳べ！', (sx + tx) / 2, Math.min(sy, ty) - 34);
-        ctx.fillStyle = '#9ef6ff';
-        ctx.fillText('今だ！跳べ！', (sx + tx) / 2, Math.min(sy, ty) - 34);
+        const cueX = Math.max(68, Math.min(W - 68, (sx + tx) / 2));
+        const cueY = Math.max(58, Math.min(sy, ty) - 34);
+        ctx.strokeText('今だ！跳べ！', cueX, cueY);
+        ctx.fillStyle = anyFinish ? '#ffec94' : '#9ef6ff';
+        ctx.fillText('今だ！跳べ！', cueX, cueY);
       }
     } else if (opp.kind === 'switchReady') {
       ctx.strokeStyle = `rgba(84, 240, 216, ${0.78 * pulse})`;
@@ -2711,28 +2797,72 @@ function paintActor(ctx, body, stage, camera, time, tick, deadCount, remainingCo
   }
   ctx.restore();
 
-  if (!body.isHero && body.maxHp > 0) {
-    // Reduce visual noise in large packs (>=5 remaining like FINAL STAGE early), emphasize when <=2 or targeted/hurt/HP1
-    const largePack = remainingCount >= 5;
-    const crowded = deadCount >= 5;
+}
+
+// Drawn in a dedicated pass AFTER foregrounds so vault treasures/foliage never cover remaining undead HP badges!
+function drawActorHpBadges(ctx, run, camera, tick) {
+  const deadList = run?.dead;
+  if (!deadList?.length) return;
+  const deadCount = deadList.length;
+  const remainingCount = run.remaining ?? 0;
+  const targetedSet = new Set();
+  for (const opp of run.opportunities ?? []) {
+    if (opp.kind === 'waitOverhead') continue;
+    if (opp.targets) for (const d of opp.targets) targetedSet.add(d);
+    else if (opp.target) targetedSet.add(opp.target);
+  }
+  const largePack = remainingCount >= 5;
+  const crowded = deadCount >= 5;
+  const staggerOffsets = largePack ? [-13, 1, 13] : crowded ? [VISUAL_SCALE.ui.deadHpStaggerUp, VISUAL_SCALE.ui.deadHpStaggerDown] : [0];
+
+  // Draw standard mobs first, then emphasized/targeted/hurt/major-leader badges on top
+  const entries = [];
+  for (let i = deadList.length - 1; i >= 0; i--) {
+    const body = deadList[i];
+    if (!body.alive || body.maxHp <= 0) continue;
+    const isHurt = tick < (body.hurtUntilTick ?? -999);
+    const isTargeted = targetedSet.has(body);
+    const isMajor = body.maxHp >= 2;
+    const isFinishable = body.hp === 1 && (remainingCount <= 3 || isTargeted || isMajor);
     const emphasized = isHurt || isTargeted || remainingCount <= 2 || isFinishable;
-    const scale = (isHurt ? 1.26 : remainingCount <= 2 ? 1.18 : isFinishable ? 1.12 : largePack ? 0.84 : 1.0) * VISUAL_SCALE.ui.heartScale;
+    entries.push({ body, idx: i, isHurt, isTargeted, isMajor, isFinishable, emphasized });
+  }
+  entries.sort((a, b) => Number(a.emphasized) - Number(b.emphasized) || Number(a.isMajor) - Number(b.isMajor));
+
+  for (const { body, idx, isHurt, isTargeted, isMajor, isFinishable, emphasized } of entries) {
+    const hurtJolt = isHurt ? Math.sin(tick * 2.6) * 2.2 : 0;
+    const x = body.x - camera + hurtJolt;
+    if (x < -48 || x > W + 48) continue;
+    const y = F - body.y;
+    const scale = (
+      isHurt ? 1.24
+      : remainingCount <= 2 ? 1.18
+      : isFinishable ? 1.12
+      : largePack ? (isMajor ? 0.96 : 0.78)
+      : isMajor ? 1.04 : 0.94
+    ) * VISUAL_SCALE.ui.heartScale;
     const heartSize = (crowded ? 7.0 : 9.0) * scale;
-    const spacing = (crowded ? 10.6 : 13.8) * (isHurt ? 1.12 : largePack && !emphasized ? 0.88 : 1.0);
+    const spacing = (crowded ? 10.6 : 13.8) * (isHurt ? 1.12 : largePack && !emphasized ? (isMajor ? 0.94 : 0.84) : 1.0);
     const totalW = (body.maxHp - 1) * spacing;
-    const staggerY = crowded ? (deadIndex % 2 === 0 ? VISUAL_SCALE.ui.deadHpStaggerUp : VISUAL_SCALE.ui.deadHpStaggerDown) : 0;
-    const baseY = y - getActorHeadOffset(body) + staggerY;
+    const staggerY = staggerOffsets[idx % staggerOffsets.length];
+    const baseY = Math.max(36, y - getActorHeadOffset(body) + staggerY);
+
     ctx.save();
-    ctx.globalAlpha = emphasized ? 1 : largePack ? 0.62 : crowded ? 0.82 : 0.94;
-    const padX = heartSize * 0.96;
-    box(ctx, emphasized ? '#240f1eec' : '#120c18b4', x - totalW / 2 - padX, baseY - heartSize * 0.80, totalW + padX * 2, heartSize * 1.52);
+    ctx.globalAlpha = emphasized ? 1 : largePack ? (isMajor ? 0.88 : 0.66) : crowded ? (isMajor ? 0.92 : 0.80) : 0.95;
+    const padX = heartSize * 0.94;
+    const bgFill = emphasized ? '#240f1ef2' : isMajor ? '#1b1124de' : '#120c18bc';
+    box(ctx, bgFill, x - totalW / 2 - padX, baseY - heartSize * 0.80, totalW + padX * 2, heartSize * 1.52);
     if (isFinishable && (remainingCount <= 3 || isTargeted)) {
       ctx.strokeStyle = '#ffd978';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(x - totalW / 2 - padX, baseY - heartSize * 0.80, totalW + padX * 2, heartSize * 1.52);
+    } else if (isMajor) {
+      ctx.strokeStyle = 'rgba(243, 198, 118, 0.56)';
+      ctx.lineWidth = 1.1;
       ctx.strokeRect(x - totalW / 2 - padX, baseY - heartSize * 0.80, totalW + padX * 2, heartSize * 1.52);
     }
-    for (let i = 0; i < body.maxHp; i++) {
-      drawHeart(ctx, x - totalW / 2 + i * spacing, baseY, heartSize, i < body.hp);
+    for (let h = 0; h < body.maxHp; h++) {
+      drawHeart(ctx, x - totalW / 2 + h * spacing, baseY, heartSize, h < body.hp);
     }
     ctx.restore();
   }
@@ -2873,9 +3003,10 @@ function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
 
     if (e.type === 'chain') {
       const p = age / maxAge;
-      ctx.globalAlpha = Math.max(0, 1 - p * 0.9);
+      const urgent = Boolean(frontDangerUrgent);
+      ctx.globalAlpha = Math.max(0, 1 - p * 0.9) * (urgent ? 0.66 : 1);
       const cx = Math.max(85, Math.min(W - 85, px));
-      const cy = Math.max(76, py - 32 - p * 34);
+      const cy = Math.max(66, (urgent ? Math.min(py - 48, 120) : py - 32) - p * 34);
       // Energy flash ring
       ctx.strokeStyle = '#ffe878';
       ctx.lineWidth = 3 * (1 - p) + 0.8;
@@ -2883,7 +3014,9 @@ function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
       ctx.arc(px, py, 10 + p * 54, 0, Math.PI * 2);
       ctx.stroke();
       // Crisp comic callout
-      ctx.font = '900 17px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
+      ctx.font = urgent
+        ? '900 15px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif'
+        : '900 17px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 4.5;
@@ -2915,11 +3048,14 @@ function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
 
     if (e.type === 'lastOne') {
       const p = age / maxAge;
+      const urgent = Boolean(frontDangerUrgent);
       const alpha = p < 0.16 ? p / 0.16 : Math.max(0, 1 - (p - 0.55) / 0.45);
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = urgent ? alpha * 0.72 : alpha;
       const bx = W * 0.5;
-      const by = 112 - p * 12;
-      ctx.font = '900 22px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
+      const by = (urgent ? 72 : 112) - p * 12;
+      ctx.font = urgent
+        ? '900 18px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif'
+        : '900 22px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 5;
@@ -3225,6 +3361,9 @@ export function draw(ctx, stage, run, scene, now, effects, shake = null, retryHi
     offsetY: fgSwayY,
     alpha: cover ? 1 : VISUAL_SCALE.backdrop.foregroundAlpha,
   });
+  if (!cover && run) {
+    drawActorHpBadges(ctx, run, camera, tick);
+  }
   ctx.restore();
 
   const vignette = ctx.createRadialGradient(550, 265, 235, 550, 265, 640);
