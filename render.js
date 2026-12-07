@@ -2304,7 +2304,7 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
   drawSpawnerTelegraphs(ctx, stage, run, camera, tick, time);
   drawProjectiles(ctx, stage, run, camera, time);
 
-  // 7. Actionable Retry Hints (live-validated: ONLY show when that survivor is still alive & front lane is safe!)
+  // 7. Actionable Retry Hints (live-validated: ONLY show one spatially-consistent clue when front lane is safe!)
   if (retryHints && retryHints.length > 0 && run && !run.frontDangerUrgent) {
     const aliveMap = new Map(run.dead.filter(d => d.alive).map(d => [d.uid, d]));
     const hintByRef = new Map();
@@ -2313,11 +2313,15 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
       if (!hintByRef.has(hint.refId)) hintByRef.set(hint.refId, hint);
     }
     if (hintByRef.size > 0) {
+      const activeOpps = run.opportunities ?? [];
+      const oppBlocksJumpHint = activeOpps.some(o => o.kind === 'waitOverhead' || o.kind === 'switchReady');
+      const oppBlocksSwitchHint = activeOpps.some(o => o.kind === 'baitProjectile' || o.kind === 'baitTrap');
       const pulse = 0.58 + 0.42 * Math.sin(time * 12);
       let shownRetry = 0;
       const hintCopy = k => (k === 'overhead' ? '前回素通り・通過後に跳ぶ' : k === 'switch' ? '前回未作動・跳ばずに踏む' : '前回素通り・早跳び狙い');
       const drawRetryBadge = (wx, wy, hint) => {
-        if (shownRetry >= 2) return;
+        if (shownRetry >= 1) return;
+        if (hint.hintKind === 'switch' ? oppBlocksSwitchHint : oppBlocksJumpHint) return;
         const sx = wx - camera;
         if (sx < 44 || sx > W - 44) return;
         shownRetry++;
@@ -2356,22 +2360,28 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
       };
       for (const sw of run.switches ?? []) {
         const hint = !sw.pressed ? hintByRef.get(sw.id) : null;
-        if (hint && sw.x > run.hero.x - 40 && sw.x < run.hero.x + 360) {
+        if (hint && sw.x + sw.width > run.hero.x && sw.x < run.hero.x + 340) {
           drawRetryBadge(sw.x + sw.width / 2, F - (sw.level ?? 0) - 14, hint);
         }
       }
       for (const h of stage.hazards ?? []) {
         const hint = hintByRef.get(h.id);
         if (hint) {
+          const targetDead = hint.actorUid ? aliveMap.get(hint.actorUid) : null;
           const hx = h.pivotX ?? (h.x + (h.width ?? 30) / 2);
           const hy = F - ((h.y ?? 20) + ((h.top ?? 60) - (h.y ?? 20)) / 2);
-          if (hx > run.hero.x - 140 && hx < run.hero.x + 340) drawRetryBadge(hx, hy, hint);
+          const aheadOfTarget = !targetDead || hx >= targetDead.x - 16;
+          if (aheadOfTarget && hx > run.hero.x - 140 && hx < run.hero.x + 340) drawRetryBadge(hx, hy, hint);
         }
       }
       for (const p of run.projectiles ?? []) {
         const hint = p.active && p.spawnerId ? hintByRef.get(p.spawnerId) : null;
-        if (hint && p.x > run.hero.x - 220 && p.x < run.hero.x + 320) {
-          drawRetryBadge(p.x + p.width / 2, F - (p.y + p.height / 2), hint);
+        if (hint) {
+          const targetDead = hint.actorUid ? aliveMap.get(hint.actorUid) : null;
+          const aheadOfTarget = !targetDead || p.x + p.width >= targetDead.x - 12;
+          if (aheadOfTarget && p.x > run.hero.x - 220 && p.x < run.hero.x + 320) {
+            drawRetryBadge(p.x + p.width / 2, F - (p.y + p.height / 2), hint);
+          }
         }
       }
     }
@@ -2404,7 +2414,7 @@ function course(ctx, stage, run, camera, tick, time, retryHints = null) {
   }
 }
 
-function drawOpportunities(ctx, run, camera, time) {
+function drawOpportunities(ctx, run, camera, time, occupiedLabels = null) {
   const opps = run?.opportunities;
   if (!opps?.length) return;
   const pulse = 0.65 + 0.35 * Math.sin(time * 20);
@@ -2429,13 +2439,15 @@ function drawOpportunities(ctx, run, camera, time) {
       ctx.stroke();
       circle(ctx, 'rgba(255, 136, 72, 0.16)', sx, sy, 16, `rgba(255, 176, 86, ${0.85 * pulse})`, 2);
       if (opp.learn === 'highArrow') {
+        const ly = heroY + VISUAL_SCALE.ui.waitLabelY;
         ctx.font = '900 13px system-ui, "Hiragino Sans", sans-serif';
         ctx.textAlign = 'center';
         ctx.lineWidth = 4;
         ctx.strokeStyle = '#1b0d14';
-        ctx.strokeText('まだ跳ぶな…', heroX, heroY + VISUAL_SCALE.ui.waitLabelY);
+        ctx.strokeText('まだ跳ぶな…', heroX, ly);
         ctx.fillStyle = '#ffd080';
-        ctx.fillText('まだ跳ぶな…', heroX, heroY + VISUAL_SCALE.ui.waitLabelY);
+        ctx.fillText('まだ跳ぶな…', heroX, ly);
+        occupiedLabels?.push({ x: heroX, y: ly, hw: 58, hh: 13 });
       }
       ctx.restore();
       continue;
@@ -2524,7 +2536,7 @@ function drawOpportunities(ctx, run, camera, time) {
         ctx.strokeRect(tx - 22, ty - 31, 44, 58);
       }
 
-      // Stage 1 learning hint OR safe endgame opportunity cue (ST3/ST5/ST6/FINAL when front lane is clear)
+      // Stage 1 learning hint OR safe endgame opportunity cue (ST3/ST5/ST6 when front lane is clear)
       if (opp.learn === 'highArrow' || opp.showJumpCue) {
         ctx.font = '900 14px system-ui, "Hiragino Sans", sans-serif';
         ctx.textAlign = 'center';
@@ -2535,19 +2547,22 @@ function drawOpportunities(ctx, run, camera, time) {
         ctx.strokeText('今だ！跳べ！', cueX, cueY);
         ctx.fillStyle = anyFinish ? '#ffec94' : '#9ef6ff';
         ctx.fillText('今だ！跳べ！', cueX, cueY);
+        occupiedLabels?.push({ x: cueX, y: cueY, hw: 60, hh: 14 });
       }
     } else if (opp.kind === 'switchReady') {
       ctx.strokeStyle = `rgba(84, 240, 216, ${0.78 * pulse})`;
       ctx.lineWidth = 2;
       ctx.strokeRect(tx - 21, ty - 31, 42, 58);
       if (opp.learn === 'switch') {
+        const swLabelY = sy - 44;
         ctx.font = '900 13px system-ui, "Hiragino Sans", sans-serif';
         ctx.textAlign = 'center';
         ctx.lineWidth = 4;
         ctx.strokeStyle = '#140c1f';
-        ctx.strokeText('跳ばずに踏め！', sx, sy - 36);
+        ctx.strokeText('跳ばずに踏め！', sx, swLabelY);
         ctx.fillStyle = '#7dffea';
-        ctx.fillText('跳ばずに踏め！', sx, sy - 36);
+        ctx.fillText('跳ばずに踏め！', sx, swLabelY);
+        occupiedLabels?.push({ x: sx, y: swLabelY, hw: 64, hh: 15 });
       }
     }
     ctx.restore();
@@ -2890,7 +2905,52 @@ function drawActorHpBadges(ctx, run, camera, tick) {
   }
 }
 
-function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
+function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false, occupiedLabels = null) {
+  const placedLabels = occupiedLabels ? [...occupiedLabels] : [];
+  const overlapsAny = (x, y, hw, hh) =>
+    placedLabels.some(r => Math.abs(x - r.x) < hw + r.hw && Math.abs(y - r.y) < hh + r.hh);
+  const claimLabel = (x, y, hw, hh, allowShift = true) => {
+    if (!overlapsAny(x, y, hw, hh)) {
+      placedLabels.push({ x, y, hw, hh });
+      return y;
+    }
+    if (allowShift) {
+      for (const dy of [-24, -48, 22]) {
+        const ny = y + dy;
+        if (ny >= 66 && ny <= F - 28 && !overlapsAny(x, ny, hw, hh)) {
+          placedLabels.push({ x, y: ny, hw, hh });
+          return ny;
+        }
+      }
+    }
+    return null;
+  };
+  // Reserve ST1 first causal defeat & major banners first so consecutive defeat/chain labels never overlap them
+  const firstKillYMap = new WeakMap();
+  for (const e of effects) {
+    const age = now - e.at;
+    if (e.type === 'firstKillLink' && age >= 0 && age <= 0.72 && !frontDangerUrgent) {
+      const p = age / 0.72;
+      const px0 = e.x - camera;
+      const py0 = F - e.y - 19;
+      const tx0 = (e.trapX ?? e.x) - camera;
+      const ty0 = F - (e.trapY ?? e.y) - 14;
+      const lx = Math.max(96, Math.min(W - 96, (px0 + tx0) * 0.5));
+      const baseLy = Math.max(66, Math.min(py0, ty0) - 38 - p * 18);
+      const placedLy = claimLabel(lx, baseLy, 84, 15, true) ?? baseLy;
+      firstKillYMap.set(e, placedLy);
+    } else if (e.type === 'allDefeated' && age >= 0 && age <= 1.55) {
+      const p = age / 1.55;
+      const urgent = Boolean(frontDangerUrgent || e.frontUrgent);
+      const by = urgent ? (76 - p * 10) : (118 - p * 16);
+      placedLabels.push({ x: W * 0.5, y: by + 10, hw: 170, hh: 36 });
+    } else if (e.type === 'lastOne' && age >= 0 && age <= 1.05) {
+      const p = age / 1.05;
+      const by = (frontDangerUrgent ? 72 : 112) - p * 12;
+      placedLabels.push({ x: W * 0.5, y: by, hw: 140, hh: 18 });
+    }
+  }
+
   for (const e of effects) {
     const age = now - e.at;
     const maxAge =
@@ -2953,7 +3013,7 @@ function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
             ? 'スイッチ連鎖で撃破！'
             : '避けた罠で撃破！';
         const lx = Math.max(96, Math.min(W - 96, (px + tx) * 0.5));
-        const ly = Math.max(66, Math.min(py, ty) - 38 - p * 18);
+        const ly = firstKillYMap.get(e) ?? Math.max(66, Math.min(py, ty) - 38 - p * 18);
         ctx.font = '900 15px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -3083,24 +3143,27 @@ function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
       const urgent = Boolean(frontDangerUrgent);
       ctx.globalAlpha = Math.max(0, 1 - p * 0.9) * (urgent ? 0.66 : 1);
       const cx = Math.max(85, Math.min(W - 85, px));
-      const cy = Math.max(66, (urgent ? Math.min(py - 48, 120) : py - 32) - p * 34);
+      const baseCy = Math.max(66, (urgent ? Math.min(py - 48, 120) : py - 32) - p * 34);
       // Energy flash ring
       ctx.strokeStyle = '#ffe878';
       ctx.lineWidth = 3 * (1 - p) + 0.8;
       ctx.beginPath();
       ctx.arc(px, py, 10 + p * 54, 0, Math.PI * 2);
       ctx.stroke();
-      // Crisp comic callout
-      ctx.font = urgent
-        ? '900 15px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif'
-        : '900 17px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineWidth = 4.5;
-      ctx.strokeStyle = '#1c0f22';
-      ctx.strokeText(e.text || '連鎖発動!', cx, cy);
-      ctx.fillStyle = '#fff099';
-      ctx.fillText(e.text || '連鎖発動!', cx, cy);
+      // Crisp comic callout (nudged/suppressed if colliding with switch cue or firstKillLink)
+      const placedCy = claimLabel(cx, baseCy, 68, 14, true);
+      if (placedCy !== null) {
+        ctx.font = urgent
+          ? '900 15px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif'
+          : '900 17px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = '#1c0f22';
+        ctx.strokeText(e.text || '連鎖発動!', cx, placedCy);
+        ctx.fillStyle = '#fff099';
+        ctx.fillText(e.text || '連鎖発動!', cx, placedCy);
+      }
       ctx.restore();
       continue;
     }
@@ -3200,17 +3263,23 @@ function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
         ctx.lineTo(px + Math.cos(a) * r2, burstY + Math.sin(a) * r2);
         ctx.stroke();
       }
-      const hitText = e.fatal && e.label ? `${e.label}で撃破！` : e.label ? `-1 ${e.label}` : '-1';
-      const labelX = Math.max(66, Math.min(W - 66, px));
-      ctx.font = e.fatal
-        ? '900 16px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif'
-        : '900 15px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.lineWidth = e.fatal ? 4.6 : 4;
-      ctx.strokeStyle = '#1b0d18';
-      ctx.strokeText(hitText, labelX, topY - 12 - age * (e.fatal ? 22 : 28));
-      ctx.fillStyle = e.fatal ? '#ffef9e' : '#fff2f4';
-      ctx.fillText(hitText, labelX, topY - 12 - age * (e.fatal ? 22 : 28));
+      if (!e.suppressLabel) {
+        const hitText = e.fatal && e.label ? `${e.label}で撃破！` : e.label ? `-1 ${e.label}` : '-1';
+        const labelX = Math.max(66, Math.min(W - 66, px));
+        const baseLy = topY - 12 - age * (e.fatal ? 22 : 28);
+        const placedLy = claimLabel(labelX, baseLy, 74, 14, true);
+        if (placedLy !== null) {
+          ctx.font = e.fatal
+            ? '900 16px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif'
+            : '900 15px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = e.fatal ? 4.6 : 4;
+          ctx.strokeStyle = '#1b0d18';
+          ctx.strokeText(hitText, labelX, placedLy);
+          ctx.fillStyle = e.fatal ? '#ffef9e' : '#fff2f4';
+          ctx.fillText(hitText, labelX, placedLy);
+        }
+      }
       ctx.restore();
       continue;
     }
@@ -3424,14 +3493,21 @@ export function draw(ctx, stage, run, scene, now, effects, shake = null, retryHi
       if (run.hero?.alive) {
         paintActor(ctx, run.hero, stage, camera, animTime, tick, deadCount, remCount, 0, run, scene);
       }
+      const occupiedLabels = [];
       if (scene === 'play') {
-        drawOpportunities(ctx, run, camera, worldTime);
+        drawOpportunities(ctx, run, camera, worldTime, occupiedLabels);
       }
+      vfx?.draw(ctx, camera, F, W, Boolean(run?.frontDangerUrgent));
+      drawEffects(ctx, camera, now, effects, Boolean(run?.frontDangerUrgent), occupiedLabels);
+    } else {
+      vfx?.draw(ctx, camera, F, W, false);
+      drawEffects(ctx, camera, now, effects, false);
     }
   }
-
-  vfx?.draw(ctx, camera, F, W, Boolean(run?.frontDangerUrgent));
-  drawEffects(ctx, camera, now, effects, Boolean(run?.frontDangerUrgent));
+  if (cover) {
+    vfx?.draw(ctx, camera, F, W, false);
+    drawEffects(ctx, camera, now, effects, false);
+  }
   const fgTime = cover ? now : worldTime;
   const fgSwayY = stage.theme === 'wreck' ? Math.sin(fgTime * 1.45) * 2.4 * 1.15 : 0;
   paintTiledLayer(ctx, assets.foregrounds[stage.theme], camera, 1.25, W, H, F, fgTime, {

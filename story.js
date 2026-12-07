@@ -1,5 +1,5 @@
 // =============================================================================
-// PROJECT GRIM Ver.9.1 — FINAL POLISH EDITION
+// PROJECT GRIM Ver.9.2 — FINAL RELEASE CANDIDATE
 // Official lore, character profile, Curse of Synchrony, 7 Sealed Relics,
 // per-stage intro/clear story text, and ending script.
 // Single source of truth for narrative text (stage order, theme keys, actors,

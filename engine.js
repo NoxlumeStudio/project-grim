@@ -1669,6 +1669,9 @@ export function advance(run, pressed = false) {
       // If ANOTHER projectile would kill Grim on jump right now, NEVER emit baitProjectile! (Sec. 6 & 23)
       if (anyJumpBlockingProj) continue;
 
+      // Ver.9.2: Abolish unreliable immediate jump cues & target-guarantee highlights on FINAL STAGE (vault)
+      if (stage.theme === 'vault') continue;
+
       if (sim.hitTargets.length > 0) {
         const targets = sim.hitTargets;
         let bestDead = targets[0];
@@ -1684,19 +1687,15 @@ export function advance(run, pressed = false) {
           }
         }
         const isLastDuel = livingDead.length === 1;
-        const isVault = stage.theme === 'vault';
         const isEndgameCueStage =
           stage.theme === 'crypt' ||
           stage.theme === 'palace' ||
-          stage.theme === 'ice' ||
-          isVault;
+          stage.theme === 'ice';
         const showJumpCue =
           !run.frontDangerUrgent &&
           isEndgameCueStage &&
-          (
-            (hero.x >= stage.goal * 0.72 && (livingDead.length <= 2 || p.style === 'spear' || p.style === 'skull')) ||
-            (isVault && hero.x >= stage.goal * 0.56 && (livingDead.length <= 3 || p.style === 'skull'))
-          );
+          hero.x >= stage.goal * 0.72 &&
+          (livingDead.length <= 2 || p.style === 'spear' || p.style === 'skull');
         opportunities.push({
           kind: 'baitProjectile',
           x: p.x + p.width / 2,
@@ -1714,7 +1713,7 @@ export function advance(run, pressed = false) {
     }
 
     // 2) Overhead gear / firebar Grim has safely cleared while a living dead approaches it
-    if (!anyJumpBlockingProj) {
+    if (!anyJumpBlockingProj && stage.theme !== 'vault') {
       for (const [raw, , after] of trapSamples) {
         if (!after || (raw.kind !== 'gear' && raw.kind !== 'firebar')) continue;
         const tx = raw.kind === 'firebar' ? raw.pivotX : after.x + after.width / 2;

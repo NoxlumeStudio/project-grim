@@ -706,10 +706,11 @@ function tick() {
       }
       case 'defeat': {
         const actor = event.actor;
-        effects.push({ type: 'heartBreak', x: actor.x, y: actor.y, color: actor.color, label: event.label, fatal: true, at: now });
+        const showFirstCausal = stage.theme === 'tomb' && !firstCausalDefeatShown && Boolean(event.causalSource);
+        effects.push({ type: 'heartBreak', x: actor.x, y: actor.y, color: actor.color, label: event.label, fatal: true, suppressLabel: showFirstCausal, at: now });
         effects.push({ type: 'defeat', x: actor.x, y: actor.y, color: actor.color, at: now });
         effects.push({ type: 'corpse', x: actor.x, y: actor.y, color: actor.color, actorId: actor.id, cause: event.cause, at: now });
-        if (stage.theme === 'tomb' && !firstCausalDefeatShown && event.causalSource) {
+        if (showFirstCausal) {
           firstCausalDefeatShown = true;
           effects.push({
             type: 'firstKillLink',
@@ -1035,11 +1036,52 @@ function frame(ms) {
   requestAnimationFrame(frame);
 }
 
+const FRAME_SIZE = { width: 1132, height: 600 };
+
 function resize() {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  canvas.width = VIEW.width * dpr;
-  canvas.height = VIEW.height * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const shell = $('viewport-shell');
+  const scaleBox = $('stage-scale-box');
+  const gameEl = $('game');
+  const hintEl = $('orientation-hint');
+
+  let availW = window.innerWidth || FRAME_SIZE.width;
+  let availH = window.innerHeight || FRAME_SIZE.height;
+  if (window.visualViewport) {
+    availW = Math.min(availW, window.visualViewport.width);
+    availH = Math.min(availH, window.visualViewport.height);
+  }
+  if (shell) {
+    const cs = getComputedStyle(shell);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    availW = Math.max(1, availW - padX);
+    availH = Math.max(1, availH - padY);
+  }
+
+  const scale = Math.min(availW / FRAME_SIZE.width, availH / FRAME_SIZE.height);
+  const scaledW = FRAME_SIZE.width * scale;
+  const scaledH = FRAME_SIZE.height * scale;
+
+  if (scaleBox && gameEl) {
+    scaleBox.style.width = `${scaledW}px`;
+    scaleBox.style.height = `${scaledH}px`;
+    gameEl.style.transform = `scale(${scale})`;
+  }
+
+  if (hintEl) {
+    const bottomMargin = (availH - scaledH) * 0.5;
+    hintEl.hidden = !(availH > availW && availW <= 1024 && bottomMargin >= 40);
+  }
+
+  const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+  const renderScale = Math.min(2.5, Math.max(Math.min(2, dpr), dpr * scale));
+  const targetW = Math.round(VIEW.width * renderScale);
+  const targetH = Math.round(VIEW.height * renderScale);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+  ctx.setTransform(canvas.width / VIEW.width, 0, 0, canvas.height / VIEW.height, 0, 0);
 }
 
 resize();
@@ -1052,6 +1094,14 @@ for (const entry of Object.values(assets.panels?.introByStage || {})) {
   preloadAsset(entry);
 }
 window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => {
+  inputController?.reset();
+  resize();
+  setTimeout(resize, 120);
+  setTimeout(resize, 320);
+});
+window.visualViewport?.addEventListener('resize', resize);
+window.visualViewport?.addEventListener('scroll', resize);
 document.addEventListener('visibilitychange', () => {
   last = 0;
   accumulation = 0;
@@ -1060,6 +1110,6 @@ document.addEventListener('visibilitychange', () => {
     setPaused(true);
   }
 });
-const inputController = bindInput($('screen'), [$('action'), $('jump')], press);
+const inputController = bindInput($('screen'), [$('action'), $('jump')], press, VIEW);
 title();
 requestAnimationFrame(frame);

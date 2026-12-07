@@ -1,5 +1,5 @@
 // =============================================================================
-// PROJECT GRIM Ver.9.1 — FINAL POLISH EDITION (Formal Sprite & Scale Registry)
+// PROJECT GRIM Ver.9.2 — FINAL RELEASE CANDIDATE (Formal Sprite & Scale Registry)
 // URLs resolve relative to this module (e.g. './img/actors/grim_run.png').
 // Leave any slot null to use the built-in procedural Western-cartoon artwork.
 //

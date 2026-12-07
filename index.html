@@ -3,79 +3,83 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#100f16">
+  <meta name="theme-color" content="#000000">
   <meta name="description" content="死者も、同じボタンで跳ぶ。Nox Lume Studioのワンボタン・パズルアクション。">
   <link rel="icon" href="data:,">
   <title>PROJECT GRIM</title>
-  <link rel="stylesheet" href="./style.css?v=20261210-1">
+  <link rel="stylesheet" href="./style.css?v=20261210-2">
 </head>
 <body>
-  <main class="game" id="game" aria-label="PROJECT GRIM">
-    <header class="masthead">
-      <span class="studio"><i></i> NOX LUME STUDIO · Ver.9.1</span>
-      <span id="header-status">FINAL POLISH EDITION</span>
-      <div class="audio-bar" data-ui-control="true" aria-label="サウンド・演出設定">
-        <button id="toggle-pause" class="mini-btn" type="button" data-ui-control="true" title="一時停止 (P / ESC)" hidden>⏸</button>
-        <button id="btn-title" class="mini-btn" type="button" data-ui-control="true" title="タイトル画面へ戻る" hidden>タイトルへ</button>
-        <button id="toggle-mute" class="mini-btn" type="button" data-ui-control="true" title="ミュート切替">🔊</button>
-        <label class="vol-wrap" title="BGM音量">
-          <span>BGM</span>
-          <input id="vol-bgm" type="range" min="0" max="100" value="45" data-ui-control="true" aria-label="BGM音量">
-        </label>
-        <label class="vol-wrap" title="効果音音量">
-          <span>SE</span>
-          <input id="vol-sfx" type="range" min="0" max="100" value="55" data-ui-control="true" aria-label="効果音音量">
-        </label>
-        <button id="toggle-shake" class="mini-btn" type="button" data-ui-control="true" title="画面揺れ切替">揺れON</button>
-      </div>
-    </header>
-    <div class="screen" id="screen">
-      <canvas id="world" width="1120" height="520" aria-label="グリムと死者が走るコース"></canvas>
-      <div id="hud" class="hud" hidden>
-        <div class="stage"><small id="stage-index"></small><strong id="stage-name"></strong></div>
-        <div class="meter"><span id="progress-label">出口まで</span><progress id="progress" max="100" value="0" aria-labelledby="progress-label"></progress></div>
-        <div class="count">
-          <small>残りの死者</small>
-          <strong id="remaining">0</strong>
-          <span id="remaining-hp" class="hp-total"></span>
-        </div>
-      </div>
-      <div id="jump-controls" class="jump-controls" hidden>
-        <span id="jump-status" class="jump-status" aria-hidden="true"></span>
-        <button id="jump" type="button" aria-label="ジャンプ">JUMP!</button>
-      </div>
-      <div id="feedback" class="feedback" aria-hidden="true"></div>
-      <section id="panel" class="panel" aria-labelledby="heading">
-        <div class="panel-content">
-          <div class="panel-header">
-            <span id="eyebrow" class="eyebrow">NOX LUME STUDIO</span>
-            <img id="title-logo" class="title-logo" alt="PROJECT GRIM" hidden>
-            <h1 id="heading">PROJECT GRIM</h1>
-            <div id="panel-meta" class="panel-meta" hidden></div>
+  <div class="viewport-shell" id="viewport-shell">
+    <div class="stage-scale-box" id="stage-scale-box">
+      <main class="game" id="game" aria-label="PROJECT GRIM">
+        <header class="masthead">
+          <span class="studio"><i></i> NOX LUME STUDIO · Ver.9.2</span>
+          <span id="header-status">FINAL RELEASE CANDIDATE</span>
+          <div class="audio-bar" data-ui-control="true" aria-label="サウンド・演出設定">
+            <button id="toggle-pause" class="mini-btn" type="button" data-ui-control="true" title="一時停止 (P / ESC)" hidden>⏸</button>
+            <button id="btn-title" class="mini-btn" type="button" data-ui-control="true" title="タイトル画面へ戻る" hidden>タイトルへ</button>
+            <button id="toggle-mute" class="mini-btn" type="button" data-ui-control="true" title="ミュート切替">🔊</button>
+            <label class="vol-wrap" title="BGM音量">
+              <span>BGM</span>
+              <input id="vol-bgm" type="range" min="0" max="100" value="45" data-ui-control="true" aria-label="BGM音量">
+            </label>
+            <label class="vol-wrap" title="効果音音量">
+              <span>SE</span>
+              <input id="vol-sfx" type="range" min="0" max="100" value="55" data-ui-control="true" aria-label="効果音音量">
+            </label>
+            <button id="toggle-shake" class="mini-btn" type="button" data-ui-control="true" title="画面揺れ切替">揺れON</button>
           </div>
-          <div class="panel-body">
-            <div class="panel-copy" data-scroll-region="true">
-              <p id="story"></p>
-              <p id="panel-quote" class="panel-quote" hidden></p>
-              <div id="panel-controls" class="panel-callout panel-controls" hidden></div>
-              <div id="panel-hint" class="panel-callout panel-hint" hidden></div>
-            </div>
-            <div id="stage-select" class="stage-select" data-ui-control hidden aria-label="ステージ選択"></div>
-            <div class="panel-actions">
-              <button id="action" type="button">ゲームを始める</button>
-              <button id="action-title" class="secondary-btn" type="button" data-ui-control="true" hidden>タイトルへ</button>
-              <span id="panel-finale" class="panel-finale" hidden></span>
+        </header>
+        <div class="screen" id="screen">
+          <canvas id="world" width="1120" height="520" aria-label="グリムと死者が走るコース"></canvas>
+          <div id="hud" class="hud" hidden>
+            <div class="stage"><small id="stage-index"></small><strong id="stage-name"></strong></div>
+            <div class="meter"><span id="progress-label">出口まで</span><progress id="progress" max="100" value="0" aria-labelledby="progress-label"></progress></div>
+            <div class="count">
+              <small>残りの死者</small>
+              <strong id="remaining">0</strong>
+              <span id="remaining-hp" class="hp-total"></span>
             </div>
           </div>
+          <div id="jump-controls" class="jump-controls" hidden>
+            <span id="jump-status" class="jump-status" aria-hidden="true"></span>
+            <button id="jump" type="button" aria-label="ジャンプ">JUMP!</button>
+          </div>
+          <div id="feedback" class="feedback" aria-hidden="true"></div>
+          <section id="panel" class="panel" aria-labelledby="heading">
+            <div class="panel-content">
+              <div class="panel-header">
+                <span id="eyebrow" class="eyebrow">NOX LUME STUDIO</span>
+                <img id="title-logo" class="title-logo" alt="PROJECT GRIM" hidden>
+                <h1 id="heading">PROJECT GRIM</h1>
+                <div id="panel-meta" class="panel-meta" hidden></div>
+              </div>
+              <div class="panel-body">
+                <div class="panel-copy" data-scroll-region="true">
+                  <p id="story"></p>
+                  <p id="panel-quote" class="panel-quote" hidden></p>
+                  <div id="panel-controls" class="panel-callout panel-controls" hidden></div>
+                  <div id="panel-hint" class="panel-callout panel-hint" hidden></div>
+                </div>
+                <div id="stage-select" class="stage-select" data-ui-control hidden aria-label="ステージ選択"></div>
+                <div class="panel-actions">
+                  <button id="action" type="button">ゲームを始める</button>
+                  <button id="action-title" class="secondary-btn" type="button" data-ui-control="true" hidden>タイトルへ</button>
+                  <span id="panel-finale" class="panel-finale" hidden></span>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
-      </section>
+        <footer>
+          <span id="control"><kbd>SPACE</kbd> / クリック / タップ</span>
+          <span class="objective">死者のHPを全員ゼロにして出口へ</span>
+        </footer>
+      </main>
     </div>
-    <footer>
-      <span id="control"><kbd>SPACE</kbd> / クリック / タップ</span>
-      <span class="objective">死者のHPを全員ゼロにして出口へ</span>
-      <span class="rotate">横向きにするとコースが見やすくなります</span>
-    </footer>
-  </main>
-  <script type="module" src="./main.js?v=20261210-1"></script>
+    <div class="orientation-hint" id="orientation-hint" aria-live="polite" hidden>スマートフォンは横画面推奨</div>
+  </div>
+  <script type="module" src="./main.js?v=20261210-2"></script>
 </body>
 </html>

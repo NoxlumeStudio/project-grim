@@ -1,7 +1,7 @@
 export const ui = {
-  version: 'Ver.9.1',
+  version: 'Ver.9.2',
   title: 'PROJECT GRIM',
-  genre: 'Ver.9.1 FINAL POLISH EDITION',
+  genre: 'Ver.9.2 FINAL RELEASE CANDIDATE',
   hook: '避けた罠に、敵だけを誘い込め。七つの伝説の財宝を奪い、怒り狂う死者たちを罠へ落として逃げ切れ！',
   start: 'ゲームを始める',
   resume: '続きから始める',
