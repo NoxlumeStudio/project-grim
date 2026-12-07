@@ -359,6 +359,7 @@ function createActor(info, x, uid, isHero = false) {
     alive: true,
     landed: -100,
     lastGroundedTick: 0,
+    lastJumpTick: -999,
     jumpedSinceGround: false,
     jumpBufferTicks: 0,
     hurtUntilTick: -100,
@@ -454,6 +455,7 @@ export function start(stage) {
     lastOneEmitted: false,
     lastChainType: null,
     lastChainTick: -999,
+    lastHeroJumpTick: -999,
     closestGap: dead.length ? dead[0].gap : 999,
     dangerNear: false,
     frontDangerUrgent: false,
@@ -576,6 +578,19 @@ function damageActor(run, body, cause, hazard, damageKey) {
       run.tick - (run.lastChainTick ?? -999) <= 75 &&
       (cause === 'domino' || cause === 'explosion' || cause === 'collapse' || cause === 'icicle' || cause === 'rock' || cause === 'snowball' || cause === 'boulder');
     const chainType = chainLinked ? run.lastChainType : null;
+    // Strictly verified causal attribution (never claim intentional attack unless physical input->trap link holds)
+    const deadJumpedRecently = !body.grounded && body.jumpedSinceGround && (run.tick - (body.lastJumpTick ?? -999)) <= 65;
+    const heroJumpedRecently = (run.tick - (run.lastHeroJumpTick ?? -999)) <= 78;
+    const trapCenterX = hazard?.x !== undefined ? hazard.x + (hazard.width ?? 0) / 2 : body.x;
+    const trapCenterY = hazard?.y !== undefined ? hazard.y + Math.max(0, (hazard.top ?? hazard.y) - hazard.y) / 2 : body.y;
+    let causalSource = null;
+    if (deadJumpedRecently && ((hazard?.y ?? 0) >= 36 || body.y >= 18)) {
+      causalSource = 'syncAirJump';
+    } else if (chainLinked && chainType?.startsWith('switch->')) {
+      causalSource = 'switchChain';
+    } else if (heroJumpedRecently && run.hero.x > trapCenterX + 12) {
+      causalSource = 'syncJumpGround';
+    }
     recordHit(run, body, cause, hazard, true);
     run.events.push({
       type: 'defeat',
@@ -584,6 +599,9 @@ function damageActor(run, body, cause, hazard, damageKey) {
       hazard,
       label: body.lastDamageLabel,
       chainType,
+      causalSource,
+      trapX: trapCenterX,
+      trapY: trapCenterY,
       remainingHp: 0,
     });
     if (run.remaining === 1 && !run.lastOneEmitted && run.dead.length >= 2) {
@@ -1148,6 +1166,8 @@ export function advance(run, pressed = false) {
     if ((fireJumpNow && (body.grounded || bodyCanCoyote)) || allowAirDeadJump) {
       body.grounded = false;
       body.jumpedSinceGround = true;
+      body.lastJumpTick = tick;
+      if (body.isHero) run.lastHeroJumpTick = tick;
       body.vy = PHYSICS.impulse;
       run.events.push({ type: 'jump', actor: body });
     }
@@ -1664,16 +1684,19 @@ export function advance(run, pressed = false) {
           }
         }
         const isLastDuel = livingDead.length === 1;
+        const isVault = stage.theme === 'vault';
         const isEndgameCueStage =
           stage.theme === 'crypt' ||
           stage.theme === 'palace' ||
           stage.theme === 'ice' ||
-          stage.theme === 'vault';
+          isVault;
         const showJumpCue =
           !run.frontDangerUrgent &&
           isEndgameCueStage &&
-          hero.x >= stage.goal * 0.72 &&
-          (livingDead.length <= 2 || p.style === 'spear' || p.style === 'skull');
+          (
+            (hero.x >= stage.goal * 0.72 && (livingDead.length <= 2 || p.style === 'spear' || p.style === 'skull')) ||
+            (isVault && hero.x >= stage.goal * 0.56 && (livingDead.length <= 3 || p.style === 'skull'))
+          );
         opportunities.push({
           kind: 'baitProjectile',
           x: p.x + p.width / 2,

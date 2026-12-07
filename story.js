@@ -1,5 +1,5 @@
 // =============================================================================
-// PROJECT GRIM Ver.9.0 — FINAL QUALITY EDITION
+// PROJECT GRIM Ver.9.1 — FINAL POLISH EDITION
 // Official lore, character profile, Curse of Synchrony, 7 Sealed Relics,
 // per-stage intro/clear story text, and ending script.
 // Single source of truth for narrative text (stage order, theme keys, actors,
@@ -41,7 +41,7 @@ export const WORLD = {
 
 export const TITLE_COPY = {
   main: '跳べば、死者も跳ぶ。',
-  sub: '七つの伝説の財宝を盗み出せ！ 呪いを逆手に取り、怒り狂う死者たちを罠に誘導して逃げ切れ！',
+  sub: '避けた罠に、敵だけを誘い込め。七つの伝説の財宝を奪い、怒り狂う死者たちを罠へ落として逃げ切れ！',
 };
 
 export const SEAL_RELIC_TOTAL = 7;
@@ -56,7 +56,7 @@ export const STAGE_STORIES = {
     story:
       '七つの伝説の財宝を求め、墓荒らしのグリム・バックリーは古代墳墓へ。黄金のスカラベを掴んだ瞬間、死者たちが蘇った！ しかも、グリムが跳べば死者たちも跳ぶという奇妙な呪いが発動した。',
     quote: '「今度こそ楽な仕事だ！ ……って、なんだこりゃ！？」',
-    controls: 'SPACE・クリック・タップでジャンプ。死者たちも一斉にジャンプする。死者を全員撃退し、生きて出口へたどり着け！',
+    controls: 'SPACE・クリック・タップでジャンプ。死者たちも一斉に跳ぶ——避けた罠に敵だけを誘い込み、全員撃退して出口へ逃げ切れ！',
     hint: '高い矢は通過後に跳んで後方の死者を狙おう。床スイッチや大岩の連鎖も利用できる。死者の頭上のハートは耐久力だ。',
     clearStory: '呪いを逆手に取って逃げ切ったグリム。黄金のスカラベを持ち出し、早くも次の財宝へ！',
   },

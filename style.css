@@ -927,13 +927,25 @@ kbd { border: 1.5px solid #6b584b; border-bottom-width: 3px; border-radius: 4px;
 button:disabled { opacity: .67; cursor: default }
 @media (max-height: 520px), (max-width: 680px) {
   .jump-controls { gap: 0 }
-  #jump { min-height: 36px; padding: .08em .85em }
-  #jump[data-has-art="true"] { min-height: 0; padding: 0; width: clamp(106px, 21%, 172px) }
+  #jump { min-height: 38px; padding: .12em .95em }
+  #jump[data-has-art="true"] {
+    min-height: 0;
+    padding: 0;
+    width: clamp(118px, 22%, 176px);
+    filter: drop-shadow(0 0 2px #090510) drop-shadow(0 3px 6px rgba(8, 4, 14, .88));
+  }
   .panel[data-mode="failed"] .panel-content { width: min(74%, 380px) }
 }
 @media (max-width: 680px) and (orientation: portrait) {
-  .jump-controls { gap: 0; inset: auto 0 1px }
-  #jump { min-height: 30px; min-width: 86px; font-size: .9rem }
-  #jump[data-has-art="true"] { min-height: 0; min-width: 0; width: clamp(96px, 26%, 138px); font-size: 0 }
+  .hud { padding: 4px 8px; gap: 6px }
+  .jump-controls { gap: 0; inset: auto 0 2px }
+  #jump { min-height: 36px; min-width: 106px; font-size: .92rem }
+  #jump[data-has-art="true"] {
+    min-height: 0;
+    min-width: 0;
+    width: clamp(114px, 31%, 152px);
+    font-size: 0;
+    filter: drop-shadow(0 0 2px #090510) drop-shadow(0 3px 6px rgba(8, 4, 14, .9));
+  }
   .panel[data-mode="failed"] .panel-content { top: 2%; width: min(78%, 360px) }
 }

@@ -47,6 +47,7 @@ let retryHints = [];
 const introducedStages = new Set();
 let prevRem = -1;
 let prevHp = -1;
+let firstCausalDefeatShown = false;
 
 document.title = ui.title;
 
@@ -460,6 +461,7 @@ function play() {
   camOffset = 0;
   prevRem = run.remaining;
   prevHp = run.remainingHp;
+  firstCausalDefeatShown = false;
   retryAt = pressUntil = slowMoUntil = 0;
   $('jump').removeAttribute('data-press');
   $('jump').dataset.state = 'ready';
@@ -707,6 +709,21 @@ function tick() {
         effects.push({ type: 'heartBreak', x: actor.x, y: actor.y, color: actor.color, label: event.label, fatal: true, at: now });
         effects.push({ type: 'defeat', x: actor.x, y: actor.y, color: actor.color, at: now });
         effects.push({ type: 'corpse', x: actor.x, y: actor.y, color: actor.color, actorId: actor.id, cause: event.cause, at: now });
+        if (stage.theme === 'tomb' && !firstCausalDefeatShown && event.causalSource) {
+          firstCausalDefeatShown = true;
+          effects.push({
+            type: 'firstKillLink',
+            x: actor.x,
+            y: actor.y,
+            heroX: run.hero.x,
+            heroY: run.hero.y,
+            trapX: event.trapX ?? actor.x,
+            trapY: event.trapY ?? actor.y,
+            causalSource: event.causalSource,
+            label: event.label,
+            at: now,
+          });
+        }
         vfx.emitDefeat(actor, event.cause);
         if (event.label) defeatLabel = event.label;
         if (event.cause) lastDefeatCause = event.cause;

@@ -1118,13 +1118,14 @@ function drawSpawnerTelegraphs(ctx, stage, run, camera, tick, time) {
       const badgeBorder = isOverhead ? '#7ce0ff' : p > 0.6 ? '#ff6452' : '#ffd882';
       const badgeGlyph = sp.motion === 'boomerang' ? '⇄' : isOverhead ? '↑' : '!';
       ctx.save();
-      circle(ctx, '#1b0f1ee8', badgeX, badgeY, 15.5, badgeBorder, 2.6);
-      ctx.fillStyle = isOverhead ? '#d8f6ff' : '#fff0be';
+      circle(ctx, 'rgba(8, 5, 16, 0.85)', badgeX, badgeY, 18.2);
+      circle(ctx, '#1b0f1ef2', badgeX, badgeY, 15.8, badgeBorder, 2.8);
+      ctx.fillStyle = isOverhead ? '#e2f9ff' : '#fff3c4';
       ctx.font = '900 15px system-ui';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(badgeGlyph, badgeX, badgeY + 1);
-      polygon(ctx, badgeBorder, [[badgeX - 20, badgeY], [badgeX - 12, badgeY - 6], [badgeX - 12, badgeY + 6]]);
+      polygon(ctx, badgeBorder, [[badgeX - 21, badgeY], [badgeX - 12, badgeY - 6], [badgeX - 12, badgeY + 6]], '#0c0714', 1.4);
       ctx.restore();
     }
   }
@@ -1163,21 +1164,22 @@ function drawProjectileShape(ctx, p, x, y, w, h, time) {
       drawH = rect.drawW;
     }
     ctx.save();
-    // Crisp dark rim shadow + contrast halo for poisonArrow (over jungle) & axe (over crypt stone)
-    if (p.style === 'poisonArrow' || p.style === 'axe') {
+    // Crisp hitbox-proportioned dark rim shadow for projectiles that can blend into rich backgrounds (ST2 poisonArrow, ST3 axe, FINAL skull/ghostSwarm/spear)
+    if (p.style === 'poisonArrow' || p.style === 'axe' || p.style === 'skull' || p.style === 'ghostSwarm') {
       const isAxe = p.style === 'axe';
-      const rimR = isAxe ? Math.max(drawW, drawH) * 0.44 : Math.max(drawW * 0.42, 14);
-      circle(ctx, 'rgba(12, 8, 22, 0.44)', cx, cy, isAxe ? rimR : 9.5);
+      const isRound = isAxe || p.style === 'skull' || p.style === 'ghostSwarm';
+      const rimR = isRound ? Math.min(w, h) * 0.52 : 9.2;
+      circle(ctx, 'rgba(10, 6, 20, 0.46)', cx, cy, rimR);
       if (isAxe) {
         ctx.strokeStyle = 'rgba(255, 226, 152, 0.62)';
         ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(cx, cy, rimR * 0.92, rot, rot + Math.PI * 1.15);
+        ctx.arc(cx, cy, rimR * 0.94, rot, rot + Math.PI * 1.15);
         ctx.stroke();
       }
     }
-    ctx.shadowColor = 'rgba(10, 6, 18, 0.78)';
-    ctx.shadowBlur = p.style === 'poisonArrow' || p.style === 'axe' ? 7 : 5;
+    ctx.shadowColor = 'rgba(10, 6, 18, 0.80)';
+    ctx.shadowBlur = p.style === 'poisonArrow' || p.style === 'axe' || p.style === 'skull' || p.style === 'ghostSwarm' ? 7 : 5;
     const drew = paintAsset(ctx, projAsset, cx, cy, drawW, drawH, time, { anchorX: 0.5, anchorY: 0.5, rotation: rot });
     ctx.restore();
     if (drew) {
@@ -1424,13 +1426,14 @@ function drawProjectiles(ctx, stage, run, camera, time) {
       const isOverhead = (p.motion === 'horizontal' || p.motion === 'boomerang' || p.motion === 'sine') && p.y >= 46;
       const col = isOverhead ? '#7ce0ff' : '#ff6b57';
       ctx.save();
-      circle(ctx, '#1a0e1de8', W - 24, ay, 13, col, 2.4);
-      ctx.fillStyle = isOverhead ? '#d8f6ff' : '#fff0be';
+      circle(ctx, 'rgba(8, 5, 16, 0.85)', W - 24, ay, 15.6);
+      circle(ctx, '#1a0e1df2', W - 24, ay, 13.4, col, 2.6);
+      ctx.fillStyle = isOverhead ? '#e2f9ff' : '#fff3c4';
       ctx.font = '900 13px system-ui';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(isOverhead ? '↑' : '!', W - 24, ay + 1);
-      polygon(ctx, col, [[W - 41, ay], [W - 34, ay - 5], [W - 34, ay + 5]]);
+      polygon(ctx, col, [[W - 42, ay], [W - 34, ay - 5], [W - 34, ay + 5]], '#0c0714', 1.3);
       ctx.restore();
       continue;
     }
@@ -1447,12 +1450,12 @@ function drawProjectiles(ctx, stage, run, camera, time) {
       const isOverheadProj = isSlender && (p.y ?? 0) >= 46;
       const trailLen = Math.min(isSlender ? 64 : 52, speedMag * (isSlender ? 0.13 : 0.105));
       ctx.save();
-      const needsDarkBacking = p.style === 'poisonArrow' || p.style === 'axe';
+      const needsDarkBacking = p.style === 'poisonArrow' || p.style === 'axe' || p.style === 'spear' || p.style === 'arrow';
       const baseLineW = Math.min(10, Math.max(isSlender ? 4.4 : 3.4, p.height * 0.34));
       ctx.lineCap = 'round';
       if (needsDarkBacking) {
-        ctx.strokeStyle = 'rgba(14, 10, 24, 0.62)';
-        ctx.lineWidth = baseLineW + 3.2;
+        ctx.strokeStyle = 'rgba(14, 10, 24, 0.60)';
+        ctx.lineWidth = baseLineW + 3.0;
         ctx.beginPath();
         ctx.moveTo(cx - nx * 4, cy - ny * 4);
         ctx.lineTo(cx - nx * (trailLen + 4), cy - ny * (trailLen + 4));
@@ -1509,15 +1512,12 @@ function drawProjectiles(ctx, stage, run, camera, time) {
         ctx.save();
         const gAcc = p.gravity || 840;
         const stepDt = 0.04;
+        const pts = [];
         let simX = p.x + p.width / 2;
         let simY = p.y + p.height / 2;
         let simVx = p.vx || 0;
         let simVy = p.vy || 0;
-        ctx.strokeStyle = p.style === 'skull' ? 'rgba(255, 224, 126, 0.52)' : 'rgba(255, 206, 122, 0.36)';
-        ctx.lineWidth = 1.9;
-        ctx.setLineDash([5, 6]);
-        ctx.beginPath();
-        ctx.moveTo(simX - camera, F - simY);
+        pts.push([simX - camera, F - simY]);
         for (let k = 0; k < 14; k++) {
           simX += simVx * stepDt;
           simVy -= gAcc * stepDt;
@@ -1526,8 +1526,22 @@ function drawProjectiles(ctx, stage, run, camera, time) {
             simY = p.height / 2;
             simVy = Math.abs(simVy) * (p.restitution ?? 0.88);
           }
-          ctx.lineTo(simX - camera, F - simY);
+          pts.push([simX - camera, F - simY]);
         }
+        ctx.setLineDash([5, 6]);
+        if (p.style === 'skull') {
+          ctx.strokeStyle = 'rgba(14, 9, 24, 0.62)';
+          ctx.lineWidth = 4.2;
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0], pts[0][1]);
+          for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = p.style === 'skull' ? 'rgba(255, 232, 134, 0.72)' : 'rgba(255, 206, 122, 0.42)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.restore();
@@ -2841,25 +2855,33 @@ function drawActorHpBadges(ctx, run, camera, tick) {
       : largePack ? (isMajor ? 0.96 : 0.78)
       : isMajor ? 1.04 : 0.94
     ) * VISUAL_SCALE.ui.heartScale;
-    const heartSize = (crowded ? 7.0 : 9.0) * scale;
-    const spacing = (crowded ? 10.6 : 13.8) * (isHurt ? 1.12 : largePack && !emphasized ? (isMajor ? 0.94 : 0.84) : 1.0);
+    const heartSize = Math.max(8.0, (crowded ? 7.2 : 9.0) * scale);
+    const spacing = Math.max(10.8, (crowded ? 10.8 : 13.8) * (isHurt ? 1.12 : largePack && !emphasized ? (isMajor ? 0.96 : 0.88) : 1.0));
     const totalW = (body.maxHp - 1) * spacing;
     const staggerY = staggerOffsets[idx % staggerOffsets.length];
     const baseY = Math.max(36, y - getActorHeadOffset(body) + staggerY);
 
     ctx.save();
-    ctx.globalAlpha = emphasized ? 1 : largePack ? (isMajor ? 0.88 : 0.66) : crowded ? (isMajor ? 0.92 : 0.80) : 0.95;
+    ctx.globalAlpha = emphasized ? 1 : largePack ? (isMajor ? 0.94 : 0.82) : crowded ? (isMajor ? 0.96 : 0.88) : 0.97;
     const padX = heartSize * 0.94;
-    const bgFill = emphasized ? '#240f1ef2' : isMajor ? '#1b1124de' : '#120c18bc';
-    box(ctx, bgFill, x - totalW / 2 - padX, baseY - heartSize * 0.80, totalW + padX * 2, heartSize * 1.52);
+    const bx = x - totalW / 2 - padX;
+    const by = baseY - heartSize * 0.80;
+    const bw = totalW + padX * 2;
+    const bh = heartSize * 1.54;
+    const bgFill = emphasized ? '#240f1ef5' : isMajor ? '#1b1124eb' : '#120c18dc';
+    box(ctx, bgFill, bx, by, bw, bh);
     if (isFinishable && (remainingCount <= 3 || isTargeted)) {
       ctx.strokeStyle = '#ffd978';
-      ctx.lineWidth = 1.6;
-      ctx.strokeRect(x - totalW / 2 - padX, baseY - heartSize * 0.80, totalW + padX * 2, heartSize * 1.52);
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(bx, by, bw, bh);
     } else if (isMajor) {
-      ctx.strokeStyle = 'rgba(243, 198, 118, 0.56)';
-      ctx.lineWidth = 1.1;
-      ctx.strokeRect(x - totalW / 2 - padX, baseY - heartSize * 0.80, totalW + padX * 2, heartSize * 1.52);
+      ctx.strokeStyle = 'rgba(243, 198, 118, 0.70)';
+      ctx.lineWidth = 1.3;
+      ctx.strokeRect(bx, by, bw, bh);
+    } else {
+      ctx.strokeStyle = 'rgba(255, 224, 196, 0.32)';
+      ctx.lineWidth = 1.0;
+      ctx.strokeRect(bx, by, bw, bh);
     }
     for (let h = 0; h < body.maxHp; h++) {
       drawHeart(ctx, x - totalW / 2 + h * spacing, baseY, heartSize, h < body.hp);
@@ -2874,6 +2896,7 @@ function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
     const maxAge =
       e.type === 'curse' ? 0.24
       : e.type === 'syncWave' ? 0.26
+      : e.type === 'firstKillLink' ? 0.72
       : e.type === 'stageBanner' ? 1.15
       : e.type === 'landDust' ? 0.28
       : e.type === 'corpse' ? 0.85
@@ -2889,6 +2912,60 @@ function drawEffects(ctx, camera, now, effects, frontDangerUrgent = false) {
     ctx.save();
     const px = e.x - camera;
     const py = F - e.y - 19;
+
+    // STAGE 1 first verified causal defeat link: visually connects jump/switch -> trap -> defeated dead without pausing or slowing gameplay
+    if (e.type === 'firstKillLink') {
+      const p = age / maxAge;
+      const alpha = p < 0.14 ? p / 0.14 : Math.max(0, 1 - (p - 0.55) / 0.45);
+      const urgent = Boolean(frontDangerUrgent);
+      const hx = (e.heroX ?? e.x) - camera;
+      const hy = F - (e.heroY ?? 0) - 28;
+      const tx = (e.trapX ?? e.x) - camera;
+      const ty = F - (e.trapY ?? e.y) - 14;
+      ctx.globalAlpha = urgent ? alpha * 0.34 : alpha * 0.92;
+      // Glowing purple-gold causal arc linking Grim's action -> trap -> defeated enemy
+      ctx.strokeStyle = e.causalSource === 'switchChain' ? '#7dffea' : '#e0b3ff';
+      ctx.lineWidth = 3.0 * (1 - p * 0.5);
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(hx, hy);
+      ctx.quadraticCurveTo((hx + px) * 0.5, Math.min(hy, py, ty) - 34, px, py);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Brief highlight rings on triggering trap and defeated enemy
+      ctx.strokeStyle = '#ffe588';
+      ctx.lineWidth = 2.4 * (1 - p * 0.4);
+      ctx.beginPath();
+      ctx.arc(px, py, 16 + p * 32, 0, Math.PI * 2);
+      ctx.stroke();
+      if (Math.hypot(tx - px, ty - py) > 14) {
+        ctx.strokeStyle = '#9ef6ff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(tx, ty, 12 + p * 18, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // Concise verified causal callout (strictly suppressed when front danger requires focus)
+      if (!urgent) {
+        const msg = e.causalSource === 'syncAirJump'
+          ? '同調ジャンプで撃破！'
+          : e.causalSource === 'switchChain'
+            ? 'スイッチ連鎖で撃破！'
+            : '避けた罠で撃破！';
+        const lx = Math.max(96, Math.min(W - 96, (px + tx) * 0.5));
+        const ly = Math.max(66, Math.min(py, ty) - 38 - p * 18);
+        ctx.font = '900 15px system-ui, "Hiragino Sans", "Yu Gothic", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = '#180c20';
+        ctx.strokeText(msg, lx, ly);
+        ctx.fillStyle = e.causalSource === 'syncAirJump' ? '#e8c4ff' : '#ffec94';
+        ctx.fillText(msg, lx, ly);
+      }
+      ctx.restore();
+      continue;
+    }
 
     if (e.type === 'stageBanner') {
       const p = age / maxAge;
