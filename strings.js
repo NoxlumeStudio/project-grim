@@ -1,7 +1,11 @@
 export const ui = {
-  version: 'Ver.9.2',
+  version: 'Ver.10.0',
+  edition: 'GAME JAM EDITION',
   title: 'PROJECT GRIM',
-  genre: 'Ver.9.2 FINAL RELEASE CANDIDATE',
+  genre: 'Ver.10.0 GAME JAM EDITION',
+  genreLabel: 'ワンボタン・トラップアクション',
+  credit: 'Developed by NOX LUME STUDIO',
+  copyright: '© 2026 NOX LUME STUDIO',
   hook: '避けた罠に、敵だけを誘い込め。七つの伝説の財宝を奪い、怒り狂う死者たちを罠へ落として逃げ切れ！',
   start: 'ゲームを始める',
   resume: '続きから始める',

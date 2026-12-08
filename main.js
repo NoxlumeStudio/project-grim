@@ -49,7 +49,7 @@ let prevRem = -1;
 let prevHp = -1;
 let firstCausalDefeatShown = false;
 
-document.title = ui.title;
+document.title = `${ui.title} — ${ui.genre} | NOX LUME STUDIO`;
 
 function triggerShake(power, duration = 0.14) {
   if (!settings.shake) return;

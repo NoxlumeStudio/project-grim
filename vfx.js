@@ -1,5 +1,5 @@
 // =============================================================================
-// PROJECT GRIM Ver.9.2 — FINAL RELEASE CANDIDATE Animation & Particle VFX System
+// PROJECT GRIM Ver.10.0 — GAME JAM EDITION Animation & Particle VFX System
 // Strictly visual presentation layer: NEVER alters physics, hitboxes, or timing.
 // =============================================================================
 import { PHYSICS } from './stages.js?v=20261210-1';

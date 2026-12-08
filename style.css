@@ -95,6 +95,7 @@ html, body {
 }
 .masthead { height: 36px; min-height: 36px; font-size: 13.5px }
 footer { height: 28px; min-height: 28px; font-size: 13px }
+.credit { color: #a79a90; font-size: 12px; letter-spacing: .04em; white-space: nowrap }
 .studio {
   color: var(--gold);
   letter-spacing: .16em;
