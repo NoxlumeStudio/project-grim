@@ -3,12 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#0e0c14">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PROJECT GRIM">
   <meta name="description" content="跳べば、死者も跳ぶ。避けた罠に、敵だけを誘い込め。NOX LUME STUDIOのワンボタン・トラップアクション「PROJECT GRIM」Ver.10.0 GAME JAM EDITION。">
   <meta name="author" content="NOX LUME STUDIO">
   <meta property="og:title" content="PROJECT GRIM — Ver.10.0 GAME JAM EDITION">
   <meta property="og:description" content="跳べば、死者も跳ぶ。避けた罠に、敵だけを誘い込め。NOX LUME STUDIOのワンボタン・トラップアクション。">
-  <link rel="icon" href="data:,">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./public/icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./public/icons/icon-192.png">
   <title>PROJECT GRIM — Ver.10.0 GAME JAM EDITION | NOX LUME STUDIO</title>
   <link rel="stylesheet" href="./style.css?v=10.0">
 </head>
@@ -19,7 +25,7 @@
         <header class="masthead">
           <span class="studio"><i></i> Developed by NOX LUME STUDIO</span>
           <span id="header-status">Ver.10.0 GAME JAM EDITION</span>
-          <div class="audio-bar" data-ui-control="true" aria-label="サウンド・演出設定">
+          <div class="audio-bar" data-ui-control="true" aria-label="サウンド・演出・表示設定">
             <button id="toggle-pause" class="mini-btn" type="button" data-ui-control="true" title="一時停止 (P / ESC)" hidden>⏸</button>
             <button id="btn-title" class="mini-btn" type="button" data-ui-control="true" title="タイトル画面へ戻る" hidden>タイトルへ</button>
             <button id="toggle-mute" class="mini-btn" type="button" data-ui-control="true" title="ミュート切替">🔊</button>
@@ -32,6 +38,15 @@
               <input id="vol-sfx" type="range" min="0" max="100" value="55" data-ui-control="true" aria-label="効果音音量">
             </label>
             <button id="toggle-shake" class="mini-btn" type="button" data-ui-control="true" title="画面揺れ切替">揺れON</button>
+            <button id="toggle-fullscreen" class="mini-btn fs-btn fs-header-btn" type="button" data-ui-control="true" data-fullscreen="false" aria-pressed="false" title="全画面表示に切り替え" hidden>
+              <svg class="fs-icon fs-icon-enter" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 9V4h5M4 4l6 6M20 9V4h-5M20 4l-6 6M4 15v5h5M4 20l6-6M20 15v5h-5M20 20l-6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <svg class="fs-icon fs-icon-exit" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 4v5H4M3.5 3.5L9 9M15 4v5h5M20.5 3.5L15 9M9 20v-5H4M3.5 20.5L9 15M15 20v-5h5M20.5 20.5L15 15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span class="fs-label">FULLSCREEN</span>
+            </button>
           </div>
         </header>
         <div class="screen" id="screen">
@@ -74,6 +89,35 @@
               </div>
             </div>
           </section>
+          <div class="title-top-actions" id="title-top-actions" data-ui-control="true">
+            <button id="btn-fullscreen-title" class="fs-btn fs-title-btn" type="button" data-ui-control="true" data-fullscreen="false" aria-pressed="false" title="全画面表示に切り替え">
+              <svg class="fs-icon fs-icon-enter" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 9V4h5M4 4l6 6M20 9V4h-5M20 4l-6 6M4 15v5h5M4 20l6-6M20 15v5h-5M20 20l-6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <svg class="fs-icon fs-icon-exit" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 4v5H4M3.5 3.5L9 9M15 4v5h5M20.5 3.5L15 9M9 20v-5H4M3.5 20.5L9 15M15 20v-5h5M20.5 20.5L15 15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span class="fs-label">FULLSCREEN</span>
+            </button>
+            <button id="btn-install-pwa" class="fs-btn pwa-install-btn" type="button" data-ui-control="true" title="ホーム画面やPCにアプリとしてインストール" hidden>
+              <svg class="fs-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span class="fs-label">アプリとしてインストール</span>
+            </button>
+          </div>
+          <div id="pwa-install-modal" class="pwa-modal" role="dialog" aria-modal="true" aria-labelledby="pwa-modal-title" data-ui-control="true" hidden>
+            <div class="pwa-modal-card" data-ui-control="true">
+              <h2 id="pwa-modal-title">ホーム画面へ追加する方法</h2>
+              <p class="pwa-modal-lead">iPhone / iPad では Safari の共有メニューからアプリとしてインストールできます。</p>
+              <ol class="pwa-modal-steps">
+                <li>Safari の <strong>共有ボタン（□に↑）</strong> をタップ</li>
+                <li>メニューをスクロールして <strong>「ホーム画面に追加」</strong> を選択</li>
+                <li>右上の <strong>「追加」</strong> をタップすると、次回からホーム画面より全画面で起動できます</li>
+              </ol>
+              <button id="pwa-install-close" class="pwa-modal-close" type="button" data-ui-control="true">閉じる</button>
+            </div>
+          </div>
         </div>
         <footer>
           <span id="control"><kbd>SPACE</kbd> / クリック / タップ</span>
@@ -82,7 +126,22 @@
         </footer>
       </main>
     </div>
-    <div class="orientation-hint" id="orientation-hint" aria-live="polite" hidden>スマートフォンは横画面推奨</div>
+    <div class="pwa-update-bar" id="pwa-update-bar" role="status" aria-live="polite" data-ui-control="true" hidden>
+      <span class="pwa-update-text">最新バージョンが利用可能です</span>
+      <div class="pwa-update-actions">
+        <button id="pwa-update-now" class="pwa-update-btn" type="button" data-ui-control="true">今すぐ更新</button>
+        <button id="pwa-update-later" class="pwa-update-btn pwa-update-later" type="button" data-ui-control="true">あとで</button>
+      </div>
+    </div>
+    <div class="offline-badge" id="offline-badge" role="status" aria-live="polite" hidden>オフラインモード（キャッシュでプレイ可能）</div>
+    <div class="fs-notice" id="fs-notice" role="status" aria-live="polite" hidden></div>
+    <div class="orientation-hint" id="orientation-hint" aria-live="polite" hidden>
+      <svg class="orient-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="6" y="3" width="12" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M18 9c2.2.8 3.5 2.4 3.5 4.2 0 1.4-.8 2.6-2 3.3M20 14l-.5 2.6 2.5.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span id="orientation-hint-text">横画面でのプレイを推奨します</span>
+    </div>
   </div>
   <script type="module" src="./main.js?v=10.0"></script>
 </body>

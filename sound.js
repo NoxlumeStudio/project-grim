@@ -191,7 +191,7 @@ export class Sound {
         this.createNoiseBuffer();
         this.syncVolumes();
       }
-      if (this.context.state === 'suspended' && !this.paused) {
+      if (this.context.state !== 'running' && !this.paused) {
         this.context.resume().catch(() => {});
       }
       if (this.bgmThemeKey && !this.bgmTimer && !this.track && !this.paused) {
@@ -210,7 +210,7 @@ export class Sound {
         this.context.suspend().catch(() => {});
       }
     } else {
-      if (this.context.state === 'suspended') {
+      if (this.context.state !== 'running') {
         this.context.resume().catch(() => {});
       }
       if (this.track) {

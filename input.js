@@ -48,6 +48,8 @@ export function bindInput(screen, buttons, press, logicalSize = { width: 1120, h
   const clearHeld = () => held.clear();
   window.addEventListener('blur', clearHeld);
   window.addEventListener('orientationchange', clearHeld);
+  document.addEventListener('fullscreenchange', clearHeld);
+  document.addEventListener('webkitfullscreenchange', clearHeld);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) clearHeld();
   });

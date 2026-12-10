@@ -1,0 +1,35 @@
+{
+  "id": "./?app=nox-lume-project-grim",
+  "name": "PROJECT GRIM",
+  "short_name": "PROJECT GRIM",
+  "description": "跳べば、死者も跳ぶ。避けた罠に、敵だけを誘い込め。NOX LUME STUDIOのワンボタン・トラップアクション。",
+  "lang": "ja",
+  "start_url": "./?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#0e0c14",
+  "theme_color": "#0e0c14",
+  "categories": ["games"],
+  "icons": [
+    {
+      "src": "./public/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./public/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./public/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

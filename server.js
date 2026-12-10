@@ -46,6 +46,7 @@ const MIME_TYPES = {
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -187,13 +188,21 @@ async function serveReleaseZip(res, key, method) {
 
 async function serveFile(res, filePath, method) {
   const ext = path.extname(filePath).toLowerCase();
+  const base = path.basename(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
   const data = await fs.readFile(filePath);
-  res.writeHead(200, {
+  const headers = {
     'Content-Type': contentType,
     'Content-Length': data.byteLength,
-    'Cache-Control': 'no-cache',
-  });
+    'Cache-Control':
+      base === 'sw.js' || base === 'pwa-manifest.json'
+        ? 'no-cache, no-store, must-revalidate'
+        : 'no-cache',
+  };
+  if (base === 'sw.js') {
+    headers['Service-Worker-Allowed'] = '/';
+  }
+  res.writeHead(200, headers);
   res.end(method === 'HEAD' ? undefined : data);
 }
 

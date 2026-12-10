@@ -8,6 +8,7 @@ import { bindInput } from './input.js?v=20261210-1';
 import { assets, getPanelCandidates, normalizeEntry, preloadAsset, resolvePanelAsset } from './assets.js?v=20261210-1';
 import { VfxSystem, classifyCause } from './vfx.js?v=20261210-1';
 import { TITLE_COPY, ENDING_STORY, getStageStory, countCollectedRelics } from './story.js?v=20261210-1';
+import { initPwa, isMobilePwaMode, isPwaMode } from './pwa.js?v=20261210-1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('world');
@@ -96,6 +97,165 @@ function returnToTitle() {
   audio.music(null);
   inputController?.reset();
   title();
+}
+
+let pwaController = null;
+let fsNoticeTimer = 0;
+
+function isStandaloneMode() {
+  return isPwaMode();
+}
+
+function getFullscreenElement() {
+  return (
+    document.fullscreenElement ||
+    document.webkitFullscreenElement ||
+    document.mozFullScreenElement ||
+    document.msFullscreenElement ||
+    null
+  );
+}
+
+function isFullscreenSupported() {
+  const root = document.documentElement;
+  if (!root) return false;
+  const hasRequest = typeof root.requestFullscreen === 'function' || typeof root.webkitRequestFullscreen === 'function';
+  if (!hasRequest) return false;
+  if (typeof document.fullscreenEnabled === 'boolean') return document.fullscreenEnabled;
+  if (typeof document.webkitFullscreenEnabled === 'boolean') return document.webkitFullscreenEnabled;
+  return true;
+}
+
+function showFsNotice(message, durationMs = 3600) {
+  const el = $('fs-notice');
+  if (!el) return;
+  el.textContent = message;
+  el.hidden = false;
+  if (fsNoticeTimer) clearTimeout(fsNoticeTimer);
+  fsNoticeTimer = setTimeout(() => {
+    el.hidden = true;
+    fsNoticeTimer = 0;
+  }, durationMs);
+}
+
+function syncFullscreenButtonsVisibility() {
+  const titleBtn = $('btn-fullscreen-title');
+  const headerBtn = $('toggle-fullscreen');
+  const hideForMobilePwa = isMobilePwaMode();
+  const onTitle = scene === 'title';
+  if (titleBtn) titleBtn.hidden = hideForMobilePwa || !onTitle;
+  if (headerBtn) headerBtn.hidden = hideForMobilePwa || onTitle;
+}
+
+function syncFullscreenUi() {
+  const active = Boolean(getFullscreenElement());
+  const label = active ? 'EXIT FULLSCREEN' : 'FULLSCREEN';
+  const titleText = active ? '全画面表示を解除' : '全画面表示に切り替え';
+  document.documentElement.dataset.fullscreen = String(active);
+  document.documentElement.dataset.standalone = String(isStandaloneMode());
+
+  for (const id of ['btn-fullscreen-title', 'toggle-fullscreen']) {
+    const btn = $(id);
+    if (!btn) continue;
+    btn.dataset.fullscreen = String(active);
+    btn.setAttribute('aria-pressed', String(active));
+    btn.title = titleText;
+    const labelEl = btn.querySelector('.fs-label');
+    if (labelEl) labelEl.textContent = label;
+  }
+  syncFullscreenButtonsVisibility();
+}
+
+async function toggleFullscreen() {
+  try {
+    audio.unlock();
+    audio.play('ui_click');
+  } catch {
+    // Audio playback must never block fullscreen toggling
+  }
+
+  if (getFullscreenElement()) {
+    try {
+      if (typeof document.exitFullscreen === 'function') {
+        await document.exitFullscreen();
+      } else if (typeof document.webkitExitFullscreen === 'function') {
+        document.webkitExitFullscreen();
+      }
+    } catch {
+      showFsNotice('全画面表示を解除できませんでした。ESCキーなどをお試しください。');
+    } finally {
+      syncFullscreenUi();
+      scheduleResizeBurst();
+    }
+    return;
+  }
+
+  if (isStandaloneMode()) {
+    showFsNotice('ホーム画面Webアプリとして全画面表示中です。', 3000);
+    return;
+  }
+
+  if (!isFullscreenSupported()) {
+    const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
+      (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+    showFsNotice(
+      isIos
+        ? 'iPhoneでは共有メニューの「ホーム画面に追加」から全画面で起動できます（通常表示のままプレイ可能です）。'
+        : 'このブラウザーは全画面表示に非対応です（通常表示のままプレイできます）。',
+      4600,
+    );
+    return;
+  }
+
+  const root = document.documentElement;
+  try {
+    if (typeof root.requestFullscreen === 'function') {
+      try {
+        await root.requestFullscreen({ navigationUI: 'hide' });
+      } catch (err) {
+        if (err && err.name === 'TypeError') {
+          await root.requestFullscreen();
+        } else {
+          throw err;
+        }
+      }
+    } else if (typeof root.webkitRequestFullscreen === 'function') {
+      root.webkitRequestFullscreen();
+    }
+  } catch {
+    showFsNotice('全画面表示に切り替えられませんでした（通常表示のままプレイできます）。', 3800);
+  } finally {
+    syncFullscreenUi();
+    scheduleResizeBurst();
+  }
+}
+
+function bindFullscreenControls() {
+  for (const id of ['btn-fullscreen-title', 'toggle-fullscreen']) {
+    const btn = $(id);
+    if (!btn) continue;
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      btn.blur();
+      void toggleFullscreen();
+    });
+  }
+  const onFsChange = () => {
+    inputController?.reset();
+    syncFullscreenUi();
+    scheduleResizeBurst();
+  };
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('webkitfullscreenchange', onFsChange);
+  document.addEventListener('fullscreenerror', () => {
+    syncFullscreenUi();
+    showFsNotice('全画面表示に切り替えられませんでした（通常表示のままプレイできます）。', 3800);
+  });
+  document.addEventListener('webkitfullscreenerror', () => {
+    syncFullscreenUi();
+    showFsNotice('全画面表示に切り替えられませんでした（通常表示のままプレイできます）。', 3800);
+  });
+  syncFullscreenUi();
 }
 
 function bindSettingsControls() {
@@ -362,6 +522,8 @@ function panel(mode, eyebrow, heading, story, action, extra = null) {
   if ($('toggle-pause')) $('toggle-pause').hidden = mode !== 'paused';
   if ($('btn-title')) $('btn-title').hidden = mode === 'title';
   if ($('action-title')) $('action-title').hidden = mode !== 'paused';
+  syncFullscreenButtonsVisibility();
+  pwaController?.onSceneChange();
   syncTitleLogo(mode);
   renderStageSelect();
   if (mode === 'title' || mode === 'ending' || mode === 'intro') {
@@ -480,6 +642,8 @@ function play() {
     $('toggle-pause').dataset.paused = 'false';
   }
   if ($('btn-title')) $('btn-title').hidden = false;
+  syncFullscreenButtonsVisibility();
+  pwaController?.onSceneChange();
   $('stage-index').textContent = ui.stage(index);
   $('stage-name').textContent = stage.name;
   $('header-status').textContent = ui.loot(stage.loot);
@@ -1038,6 +1202,12 @@ function frame(ms) {
 
 const FRAME_SIZE = { width: 1132, height: 600 };
 
+function scheduleResizeBurst() {
+  resize();
+  setTimeout(resize, 90);
+  setTimeout(resize, 260);
+}
+
 function resize() {
   const shell = $('viewport-shell');
   const scaleBox = $('stage-scale-box');
@@ -1046,7 +1216,7 @@ function resize() {
 
   let availW = window.innerWidth || FRAME_SIZE.width;
   let availH = window.innerHeight || FRAME_SIZE.height;
-  if (window.visualViewport) {
+  if (window.visualViewport && (window.visualViewport.scale || 1) <= 1.02) {
     availW = Math.min(availW, window.visualViewport.width);
     availH = Math.min(availH, window.visualViewport.height);
   }
@@ -1068,9 +1238,25 @@ function resize() {
     gameEl.style.transform = `scale(${scale})`;
   }
 
+  const topActions = $('title-top-actions');
+  if (topActions) {
+    const isExit = Boolean(getFullscreenElement());
+    const maxBoost = isExit ? 1.65 : 1.85;
+    const boost = Math.min(maxBoost, Math.max(1, 0.74 / Math.max(0.2, scale)));
+    topActions.style.setProperty('--fs-btn-boost', boost.toFixed(3));
+  }
+
   if (hintEl) {
     const bottomMargin = (availH - scaledH) * 0.5;
-    hintEl.hidden = !(availH > availW && availW <= 1024 && bottomMargin >= 40);
+    const isPortrait = availH > availW;
+    const mobilePwa = isMobilePwaMode();
+    const showHint = isPortrait && (mobilePwa || (availW <= 1024 && bottomMargin >= 36));
+    hintEl.hidden = !showHint;
+    hintEl.dataset.pwaPortrait = String(mobilePwa && isPortrait);
+    const hintTextEl = $('orientation-hint-text');
+    if (hintTextEl) {
+      hintTextEl.textContent = mobilePwa ? '端末を横向きにしてください' : '横画面でのプレイを推奨します';
+    }
   }
 
   const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
@@ -1086,6 +1272,21 @@ function resize() {
 
 resize();
 bindSettingsControls();
+bindFullscreenControls();
+pwaController = initPwa({
+  getScene: () => scene,
+  onEnvironmentChange: () => {
+    syncFullscreenUi();
+    resize();
+  },
+  onNotice: (msg, ms) => showFsNotice(msg, ms),
+  onUiClick: () => {
+    try {
+      audio.unlock();
+      audio.play('ui_click');
+    } catch { /* ignore */ }
+  },
+});
 syncJumpButtonArtwork();
 preloadAsset(assets.panels?.title);
 preloadAsset(assets.panels?.ending);
@@ -1096,19 +1297,48 @@ for (const entry of Object.values(assets.panels?.introByStage || {})) {
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => {
   inputController?.reset();
-  resize();
-  setTimeout(resize, 120);
-  setTimeout(resize, 320);
+  scheduleResizeBurst();
+});
+screen.orientation?.addEventListener?.('change', () => {
+  inputController?.reset();
+  scheduleResizeBurst();
 });
 window.visualViewport?.addEventListener('resize', resize);
 window.visualViewport?.addEventListener('scroll', resize);
+if (typeof ResizeObserver === 'function' && $('viewport-shell')) {
+  const ro = new ResizeObserver(() => resize());
+  ro.observe($('viewport-shell'));
+}
 document.addEventListener('visibilitychange', () => {
   last = 0;
   accumulation = 0;
   queued = false;
-  if (document.hidden && scene === 'play' && !paused) {
-    setPaused(true);
+  if (document.hidden) {
+    if (scene === 'play' && !paused) {
+      setPaused(true);
+    } else {
+      audio.setPaused(true);
+    }
+  } else {
+    if (!paused) {
+      audio.setPaused(false);
+      audio.unlock();
+    }
+    scheduleResizeBurst();
   }
+});
+window.addEventListener('pagehide', () => {
+  if (scene === 'play' && !paused) setPaused(true);
+  else audio.setPaused(true);
+});
+window.addEventListener('pageshow', () => {
+  last = 0;
+  accumulation = 0;
+  if (!paused && !document.hidden) {
+    audio.setPaused(false);
+    audio.unlock();
+  }
+  scheduleResizeBurst();
 });
 const inputController = bindInput($('screen'), [$('action'), $('jump')], press, VIEW);
 title();
